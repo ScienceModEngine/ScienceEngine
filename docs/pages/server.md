@@ -17,7 +17,6 @@ On Linux the server runs through Proton. Use `WINEDLLOVERRIDES="dsound=n,b"` in 
 - Official mods are off on the server too.
 - Event patches work the same way. The server runs the game's authority logic, so server patches change what every player sees.
 
-## Planned
+## Joining, messages and save data
 
-- When a client joins, the server compares its `Both` mods with the client's by identity and version and refuses mismatched clients with a list of what differs.
-- Mods send and receive their own messages between server and clients.
+When a player joins, the server compares their `Both` mods with its own and refuses mismatched players with a list of what differs. Mods send their own messages between server and players, keep data in the world save and react to game events. See [Networking](network.md).

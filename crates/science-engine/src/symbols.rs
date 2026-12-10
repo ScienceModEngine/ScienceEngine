@@ -116,3 +116,23 @@ pub fn findPdbPublics(PdbPath: &Path, Prefix: &str) -> Result<Vec<(String, usize
     }
     Ok(Found)
 }
+
+pub fn nearestPublic(PdbPath: &Path, Rvas: &[usize]) -> Result<Vec<(usize, String, usize)>, String> {
+    let PdbFile = fs::File::open(PdbPath).map_err(|Problem| format!("{}: {Problem}", PdbPath.display()))?;
+    let mut Pdb = pdb::PDB::open(PdbFile).map_err(|Problem| format!("pdb: {Problem}"))?;
+    let AddressMap = Pdb.address_map().map_err(|Problem| format!("pdb address map: {Problem}"))?;
+    let Globals = Pdb.global_symbols().map_err(|Problem| format!("pdb symbols: {Problem}"))?;
+    let mut Best: Vec<(usize, String, usize)> = Rvas.iter().map(|Rva| (*Rva, String::new(), 0usize)).collect();
+    let mut Iterator = Globals.iter();
+    while let Some(Symbol) = Iterator.next().map_err(|Problem| format!("pdb: {Problem}"))? {
+        let Ok(pdb::SymbolData::Public(Public)) = Symbol.parse() else { continue };
+        let Some(Start) = Public.offset.to_rva(&AddressMap).map(|Rva| Rva.0 as usize) else { continue };
+        for Slot in Best.iter_mut() {
+            if Start <= Slot.0 && (Slot.1.is_empty() || Start > Slot.2) {
+                Slot.1 = Public.name.to_string().to_string();
+                Slot.2 = Start;
+            }
+        }
+    }
+    Ok(Best)
+}

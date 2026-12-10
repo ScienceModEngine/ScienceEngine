@@ -133,12 +133,31 @@ pub enum Captured {
 }
 
 pub type CaptureHandler = Arc<dyn Fn(&Captured) + Send + Sync>;
-pub type PointerHandler = Arc<dyn Fn(f32, f32) -> bool + Send + Sync>;
+#[derive(Clone, Copy, Debug)]
+pub struct PointerEvent {
+    pub X: f32,
+    pub Y: f32,
+    pub Button: u8,
+    pub Down: bool,
+}
+
+pub type PointerHandler = Arc<dyn Fn(&PointerEvent) -> bool + Send + Sync>;
 
 const MessageLeftDouble: u32 = 0x0203;
+const MessageRightDouble: u32 = 0x0206;
+const MessageMiddleDouble: u32 = 0x0209;
 
 static Pointer: RwLock<Option<PointerHandler>> = RwLock::new(None);
-static SwallowLeftUp: AtomicBool = AtomicBool::new(false);
+static SwallowUp: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
+static MouseCaptured: AtomicBool = AtomicBool::new(false);
+
+pub fn setMouseCapture(On: bool) {
+    MouseCaptured.store(On, Ordering::Relaxed);
+}
+
+pub fn mouseCaptured() -> bool {
+    MouseCaptured.load(Ordering::Relaxed)
+}
 static HookedWindow: AtomicUsize = AtomicUsize::new(0);
 
 pub fn setPointerHandler(Handler: Option<PointerHandler>) {
@@ -169,12 +188,41 @@ pub fn cursorPosition() -> Option<(f32, f32)> {
     if (0.0..=1.0).contains(&X) && (0.0..=1.0).contains(&Y) { Some((X, Y)) } else { None }
 }
 
-fn pointerClick(Window: usize, LParam: isize) -> bool {
+fn pointerEvent(Window: usize, LParam: isize, Button: u8, Down: bool) -> bool {
     let Some(Handler) = Pointer.read().ok().and_then(|Current| Current.clone()) else { return false };
     let Some((Width, Height)) = clientSize(Window) else { return false };
     let X = (LParam & 0xFFFF) as u16 as i16 as f32 / Width;
     let Y = ((LParam >> 16) & 0xFFFF) as u16 as i16 as f32 / Height;
-    Handler(X, Y)
+    Handler(&PointerEvent { X, Y, Button, Down })
+}
+
+fn pointerButton(Message: u32) -> Option<(u8, bool)> {
+    match Message {
+        MessageLeftDown | MessageLeftDouble => Some((0, true)),
+        MessageLeftUp => Some((0, false)),
+        MessageRightDown | MessageRightDouble => Some((1, true)),
+        MessageRightUp => Some((1, false)),
+        MessageMiddleDown | MessageMiddleDouble => Some((2, true)),
+        MessageMiddleUp => Some((2, false)),
+        _ => None,
+    }
+}
+
+fn pointerMessage(Window: usize, Message: u32, LParam: isize) -> Option<isize> {
+    let (Button, Down) = pointerButton(Message)?;
+    let Slot = &SwallowUp[Button as usize];
+    if Down {
+        if pointerEvent(Window, LParam, Button, true) || MouseCaptured.load(Ordering::Relaxed) {
+            Slot.store(true, Ordering::Relaxed);
+            return Some(0);
+        }
+        return None;
+    }
+    let Handled = pointerEvent(Window, LParam, Button, false);
+    if Slot.swap(false, Ordering::Relaxed) || Handled {
+        return Some(0);
+    }
+    None
 }
 
 static Patches: PatchList<KeyCall> = PatchList::new();
@@ -299,6 +347,11 @@ fn released(Window: usize, Message: u32, WParam: usize, LParam: isize, Released:
 }
 
 fn handle(Window: usize, Message: u32, WParam: usize, LParam: isize) -> Option<isize> {
+    if capture().is_none()
+        && let Some(Result) = pointerMessage(Window, Message, LParam)
+    {
+        return Some(Result);
+    }
     match Message {
         MessageKeyDown | MessageSysKeyDown => {
             let Pressed = keyFromVirtual(WParam as u32, LParam)?;
@@ -331,17 +384,11 @@ fn handle(Window: usize, Message: u32, WParam: usize, LParam: isize) -> Option<i
             dispatch(Window, Message, WParam, LParam, Scrolled, KeyState::Pressed)
         }
         MessageInput => {
-            if capture().is_some() {
+            if capture().is_some() || MouseCaptured.load(Ordering::Relaxed) {
                 Some(unsafe { DefWindowProcW(Window, Message, WParam, LParam) })
             } else {
                 None
             }
-        }
-        MessageLeftDouble if pointerClick(Window, LParam) => Some(0),
-        MessageLeftUp if SwallowLeftUp.swap(false, Ordering::Relaxed) => Some(0),
-        MessageLeftDown if pointerClick(Window, LParam) => {
-            SwallowLeftUp.store(true, Ordering::Relaxed);
-            Some(0)
         }
         MessageKillFocus => {
             for Flag in DownKeys.iter() {

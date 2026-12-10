@@ -36,7 +36,9 @@ fn start(Science: &Mod) -> Result<(), String> {
 }
 ```
 
-`start` runs once when the game loads the mod. Return `Err` with a reason to fail the load. The reason shows in the load error popup and the log.
+`start` runs once, on the game thread, when the engine's core is ready and before the title screen loads. Return `Err` with a reason to fail the load. The reason shows in the load error popup and the log.
+
+A mod can also have a `Register` stage, which runs earlier, in the [loader phase](loading.md) before the game starts.
 
 ## Splitting a mod into files
 

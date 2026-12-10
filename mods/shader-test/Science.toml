@@ -1,0 +1,6 @@
+[mod]
+identity = "science.shader-test"
+name = "Shader Test"
+side = "client"
+crate = "shadertest"
+assets = "assets"

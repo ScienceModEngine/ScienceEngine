@@ -1,6 +1,7 @@
 #![allow(non_snake_case, non_upper_case_globals)]
 
 mod bundle;
+mod compile;
 mod manifest;
 
 use std::env;
@@ -88,6 +89,7 @@ fn main() -> ExitCode {
 
 fn projectFolder(Chosen: &Options) -> Result<PathBuf, String> {
     let Start = Chosen.flag("path").map(PathBuf::from).unwrap_or(env::current_dir().map_err(|Problem| Problem.to_string())?);
+    let Start = Start.canonicalize().map_err(|Problem| format!("{}: {Problem}", Start.display()))?;
     let mut Current = Some(Start.as_path());
     while let Some(Folder) = Current {
         if Folder.join(manifest::FileName).exists() {
@@ -129,6 +131,7 @@ fn create(Chosen: &Options) -> Result<(), String> {
         Side: Chosen.flag("side").unwrap_or_else(|| "client".into()).to_ascii_lowercase(),
         Crate: Crate.clone(),
         Assets: "assets".into(),
+        FontSizes: String::new(),
     };
     manifest::check(&Found)?;
     let Sdk = Chosen.flag("sdk").map(PathBuf::from).unwrap_or_else(defaultSdk);
@@ -236,10 +239,11 @@ fn build(Folder: &Path, Release: bool) -> Result<Built, String> {
     let Assets: Vec<bundle::Entry> = Assets.into_iter().filter(|Item| !Item.Path.eq_ignore_ascii_case("README.txt")).collect();
     let mut AssetNote = "no assets".to_string();
     if !Assets.is_empty() {
+        let (Assets, Images, Fonts, Shaders) = compile::compileAll(Assets, &compile::fontSizes(&Found.FontSizes))?;
         let BundleTarget = Output.join(format!("{}.sciasset", Found.Crate));
         bundle::write(&BundleTarget, bundle::AssetMagic, &Assets)?;
         let Total: usize = Assets.iter().map(|Item| Item.Bytes.len()).sum();
-        AssetNote = format!("{} asset(s), {:.1} KB", Assets.len(), Total as f64 / 1024.0);
+        AssetNote = format!("{} asset(s): {Images} image(s), {Fonts} font(s), {Shaders} shader(s), {:.1} KB", Assets.len(), Total as f64 / 1024.0);
         Files.push(BundleTarget);
     }
     println!("built {} {} ({AssetNote}) into {}", Found.Identity, cargoVersion(Folder), Output.display());

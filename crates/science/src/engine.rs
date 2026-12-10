@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicUsize;
 use crate::abi::{self, PropertyInfo, Text};
 use crate::link;
 
-fn readText(Fill: impl Fn(*mut u8, usize) -> usize) -> String {
+pub(crate) fn readText(Fill: impl Fn(*mut u8, usize) -> usize) -> String {
     let mut Buffer = vec![0u8; 256];
     let Needed = Fill(Buffer.as_mut_ptr(), Buffer.len());
     if Needed > Buffer.len() {
@@ -54,6 +54,15 @@ pub fn runOnGameThread(Task: impl FnOnce() + Send + 'static) {
     let Boxed: Box<dyn FnOnce() + Send> = Box::new(Task);
     let UserData = Box::into_raw(Box::new(Boxed)) as *mut c_void;
     unsafe { (Link.Table.runOnGameThread)(runOnce, UserData) };
+}
+
+pub fn world() -> Option<Object> {
+    let Found = link().map(|Link| unsafe { (Link.Table.currentWorld)() }).unwrap_or(0);
+    if Found == 0 { None } else { Some(Object(Found)) }
+}
+
+pub fn consoleCommand(Command: &str) -> bool {
+    link().map(|Link| unsafe { (Link.Table.consoleCommand)(Text::from(Command)) }).unwrap_or(false)
 }
 
 pub fn makeName(Value: &str) -> u64 {

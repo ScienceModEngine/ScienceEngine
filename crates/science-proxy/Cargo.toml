@@ -15,3 +15,7 @@ science-log = { path = "../science-log" }
 science-engine = { path = "../science-engine" }
 science-datatype = { path = "../science-datatype" }
 science-key = { path = "../science-key" }
+science-ui = { path = "../science-ui" }
+science-loadscreen = { path = "../science-loadscreen" }
+science-server = { path = "../science-server" }
+science-shader = { path = "../science-shader" }

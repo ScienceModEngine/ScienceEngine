@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-pub const AbiVersion: u32 = 5;
+pub const AbiVersion: u32 = 9;
 pub const MinimumAbi: u32 = 2;
 
 pub type ModHandle = usize;
@@ -8,6 +8,94 @@ pub type CallHandle = *mut c_void;
 pub type Handler = unsafe extern "C" fn(UserData: *mut c_void, Call: CallHandle);
 pub type Trigger = unsafe extern "C" fn(UserData: *mut c_void);
 pub type ValueHandler = unsafe extern "C" fn(UserData: *mut c_void, Value: f32);
+pub type UiHandler = unsafe extern "C" fn(UserData: *mut c_void, Target: u64, Event: u32, Value: f32);
+pub type NetHandler = unsafe extern "C" fn(UserData: *mut c_void, Client: u64, Data: *const u8, Size: usize);
+pub type GameEventHandler = unsafe extern "C" fn(UserData: *mut c_void, Event: u32, Client: u64, Detail: Text);
+
+pub const NetStandalone: u32 = 0;
+pub const NetDedicatedServer: u32 = 1;
+pub const NetListenServer: u32 = 2;
+pub const NetClient: u32 = 3;
+pub const SendToServer: u64 = 0;
+pub const SendToEveryone: u64 = u64::MAX;
+pub const ListenOnServer: u32 = 0;
+pub const ListenOnClient: u32 = 1;
+pub const GamePlayerJoined: u32 = 0;
+pub const GamePlayerLeft: u32 = 1;
+pub const GamePlayerSaved: u32 = 2;
+pub const GameWorldLoaded: u32 = 3;
+pub const GameWorldSaved: u32 = 4;
+pub const GameWorldUnloaded: u32 = 5;
+pub const GameMapLoaded: u32 = 6;
+pub const GameMapUnloaded: u32 = 7;
+pub const GameConnected: u32 = 8;
+pub const GameDisconnected: u32 = 9;
+pub const ClientTextName: u32 = 0;
+pub const ClientTextSaveId: u32 = 1;
+pub const ClientTextMods: u32 = 2;
+pub const ClientObjectController: u32 = 0;
+pub const ClientObjectPlayerState: u32 = 1;
+pub const ClientObjectSave: u32 = 2;
+pub const ClientFlagLocal: u32 = 0;
+pub const ClientFlagScience: u32 = 1;
+pub const DataWorld: u64 = 0;
+pub const ServerTextMods: u32 = 0;
+
+pub const ElementRect: u32 = 0;
+pub const ElementImage: u32 = 1;
+pub const ElementText: u32 = 2;
+pub const ElementMaterial: u32 = 3;
+pub const ElementShader: u32 = 4;
+
+pub const PropVisible: u32 = 0;
+pub const PropPosition: u32 = 1;
+pub const PropSize: u32 = 2;
+pub const PropColor: u32 = 3;
+pub const PropRotation: u32 = 4;
+pub const PropAnchor: u32 = 5;
+pub const PropScale: u32 = 6;
+pub const PropAlpha: u32 = 7;
+pub const PropLayer: u32 = 8;
+pub const PropCursor: u32 = 9;
+pub const PropInteractive: u32 = 10;
+pub const PropText: u32 = 11;
+pub const PropFont: u32 = 12;
+pub const PropFontSize: u32 = 13;
+pub const PropAlign: u32 = 14;
+pub const PropTextShadow: u32 = 15;
+pub const PropOutline: u32 = 16;
+pub const PropImage: u32 = 17;
+pub const PropCoords: u32 = 18;
+pub const PropPixelated: u32 = 19;
+pub const PropRadius: u32 = 20;
+pub const PropBorder: u32 = 21;
+pub const PropGradient: u32 = 22;
+pub const PropShadow: u32 = 23;
+pub const PropMaterial: u32 = 24;
+pub const PropMaterialScalar: u32 = 25;
+pub const PropMaterialVector: u32 = 26;
+pub const PropMaterialTexture: u32 = 27;
+pub const PropHovered: u32 = 28;
+pub const PropTextSize: u32 = 29;
+pub const PropShader: u32 = 30;
+pub const PropShaderParam: u32 = 31;
+
+pub const AnchorTopLeft: u32 = 0;
+pub const AnchorTop: u32 = 1;
+pub const AnchorTopRight: u32 = 2;
+pub const AnchorLeft: u32 = 3;
+pub const AnchorCenter: u32 = 4;
+pub const AnchorRight: u32 = 5;
+pub const AnchorBottomLeft: u32 = 6;
+pub const AnchorBottom: u32 = 7;
+pub const AnchorBottomRight: u32 = 8;
+
+pub const EventHoverStart: u32 = 0;
+pub const EventHoverEnd: u32 = 1;
+pub const EventPress: u32 = 2;
+pub const EventRelease: u32 = 3;
+pub const EventClick: u32 = 4;
+pub const EventDestroyed: u32 = 5;
 
 pub const LevelInfo: u32 = 0;
 pub const LevelWarn: u32 = 1;
@@ -174,4 +262,29 @@ pub struct Api {
     pub addSetting: unsafe extern "C" fn(Mod: ModHandle, Spec: *const SettingSpec) -> bool,
     pub settingValue: unsafe extern "C" fn(Mod: ModHandle, Name: Text) -> f32,
     pub onSetting: unsafe extern "C" fn(Mod: ModHandle, Name: Text, Run: ValueHandler, UserData: *mut c_void) -> bool,
+    pub uiCreatePanel: unsafe extern "C" fn(Mod: ModHandle, Name: Text) -> u64,
+    pub uiCreateElement: unsafe extern "C" fn(Mod: ModHandle, Panel: u64, Kind: u32, Name: Text) -> u64,
+    pub uiDestroy: unsafe extern "C" fn(Mod: ModHandle, Target: u64) -> bool,
+    pub uiSet: unsafe extern "C" fn(Mod: ModHandle, Target: u64, Property: u32, Values: *const f32, Count: usize, Value: Text) -> bool,
+    pub uiGet: unsafe extern "C" fn(Mod: ModHandle, Target: u64, Property: u32, Out: *mut f32, Capacity: usize) -> usize,
+    pub uiOnEvent: unsafe extern "C" fn(Mod: ModHandle, Target: u64, Run: UiHandler, UserData: *mut c_void) -> bool,
+    pub uiScreen: unsafe extern "C" fn(Out: *mut f32) -> bool,
+    pub loadingStep: unsafe extern "C" fn(Mod: ModHandle, Step: Text),
+    pub loadingProgress: unsafe extern "C" fn(Mod: ModHandle, Fraction: f32),
+    pub netMode: unsafe extern "C" fn() -> u32,
+    pub netSend: unsafe extern "C" fn(Mod: ModHandle, Channel: Text, Target: u64, Data: *const u8, Size: usize) -> bool,
+    pub netListen: unsafe extern "C" fn(Mod: ModHandle, Channel: Text, Side: u32, Run: NetHandler, UserData: *mut c_void) -> bool,
+    pub clientList: unsafe extern "C" fn(Out: *mut u64, Capacity: usize) -> usize,
+    pub clientText: unsafe extern "C" fn(Client: u64, What: u32, Out: *mut u8, Capacity: usize) -> usize,
+    pub clientObject: unsafe extern "C" fn(Client: u64, What: u32) -> usize,
+    pub clientFlag: unsafe extern "C" fn(Client: u64, What: u32) -> bool,
+    pub clientKick: unsafe extern "C" fn(Client: u64, Reason: Text) -> bool,
+    pub onGameEvent: unsafe extern "C" fn(Mod: ModHandle, Run: GameEventHandler, UserData: *mut c_void) -> bool,
+    pub dataGet: unsafe extern "C" fn(Mod: ModHandle, Scope: u64, Key: Text, Out: *mut u8, Capacity: usize) -> isize,
+    pub dataSet: unsafe extern "C" fn(Mod: ModHandle, Scope: u64, Key: Text, Data: *const u8, Size: usize) -> bool,
+    pub dataRemove: unsafe extern "C" fn(Mod: ModHandle, Scope: u64, Key: Text) -> bool,
+    pub serverText: unsafe extern "C" fn(What: u32, Out: *mut u8, Capacity: usize) -> usize,
+    pub currentWorld: unsafe extern "C" fn() -> usize,
+    pub consoleCommand: unsafe extern "C" fn(Command: Text) -> bool,
+    pub loadingShader: unsafe extern "C" fn(Mod: ModHandle, Name: Text, Source: Text) -> bool,
 }

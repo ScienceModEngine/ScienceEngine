@@ -3,6 +3,8 @@
 
 mod console;
 mod firstrun;
+mod gate;
+mod loader;
 mod mods;
 mod official;
 mod settings;
@@ -99,11 +101,16 @@ forward!("dsound.dll", DirectSoundCreate8, fn(Device: Pointer, Out: Pointer, Out
 forward!("dsound.dll", DirectSoundCaptureCreate8, fn(Device: Pointer, Out: Pointer, Outer: Pointer));
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn DllMain(Library: Module, Reason: u32, _Reserved: *mut c_void) -> Bool32 {
+pub unsafe extern "system" fn DllMain(Library: Module, Reason: u32, Reserved: *mut c_void) -> Bool32 {
     if Reason == ProcessAttach {
         unsafe { DisableThreadLibraryCalls(Library) };
+        if !Reserved.is_null() && sideOf(&modulePath(std::ptr::null_mut())).is_some() {
+            unsafe { gate::hold(GetModuleHandleW(std::ptr::null()) as usize) };
+        }
         let Library = Library as usize;
-        std::thread::spawn(move || scienceMain(Library));
+        if std::thread::Builder::new().name("SCIENCE!".into()).spawn(move || scienceMain(Library)).is_err() {
+            gate::release();
+        }
     }
     1
 }
@@ -143,6 +150,7 @@ fn sideOf(ExePath: &Path) -> Option<Side> {
 }
 
 fn scienceMain(OurModule: usize) {
+    let Opener = gate::Opener;
     let ExePath = modulePath(std::ptr::null_mut());
     let Some(Running) = sideOf(&ExePath) else { return };
     let _ = RunningSide.set(Running);
@@ -153,6 +161,12 @@ fn scienceMain(OurModule: usize) {
     firstrun::prepare(&ScienceDir);
     let Log = Logger::new(CoreSource);
     Log.info(&format!("SCIENCE! v{Version} ({} side): the hook is in.", Running.name()));
+    if gate::holding() {
+        Log.debug("the game waits at its entry point until the loader phase is done");
+    } else {
+        Log.warn("SCIENCE! was not loaded at process start: the loader phase runs alongside the game");
+    }
+    loader::begin(Running);
     Log.debug(&format!("executable: {}", ExePath.display()));
     Log.debug(&format!("SCIENCE! module: {}", modulePath(OurModule as Module).display()));
     if let Some((_, OwnSize)) = unsafe { peHeader(OurModule) } {
@@ -161,15 +175,20 @@ fn scienceMain(OurModule: usize) {
     let Base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
     let Some((Stamp, Size)) = (unsafe { peHeader(Base) }) else {
         Log.error("could not read the PE header; stopping");
+        loader::finish();
         return;
     };
+    loader::describe(Running, Stamp);
     Log.debug(&format!("image base {Base:#x}, build stamp {Stamp:08x}, image size {:.1} MB", Size as f64 / 1_048_576.0));
-    let Started = Instant::now();
+    loader::step(loader::StepSymbols);
     if let Err(Problem) = science_engine::start(&ExePath, Base, Stamp, &ScienceDir) {
+        loader::failed(loader::StepSymbols, "failed");
         Log.throwError(&format!("symbols: {Problem}"));
+        loader::finish();
         return;
     }
-    Log.debug(&format!("symbols ready in {:.1} s", Started.elapsed().as_secs_f64()));
+    loader::done(loader::StepSymbols, "");
+    loader::step(loader::StepHooks);
     if Running == Side::Client && settings::enabled("SkipIntro") {
         match unsafe { science_engine::installDetour(science_engine::address("MovieSetupFromIni"), skipStartupMovies as *const () as usize, &MovieTrampoline) } {
             Ok(()) => Log.debug("SkipIntro is on: startup movies will be skipped"),
@@ -177,7 +196,9 @@ fn scienceMain(OurModule: usize) {
         }
     }
     if let Err(Problem) = unsafe { science_datatype::installEventHook(science_engine::address("ProcessEvent")) } {
+        loader::failed(loader::StepHooks, "failed");
         Log.throwError(&format!("ProcessEvent hook: {Problem}"));
+        loader::finish();
         return;
     }
     Log.debug("ProcessEvent hooked");
@@ -187,10 +208,27 @@ fn scienceMain(OurModule: usize) {
         science_key::startActions();
         science_key::startGameMenu();
         settingsmenu::start();
+        science::linkLoader(&mods::ApiTable, mods::CoreHandle);
         ui::start();
     }
     settingsmenu::setFolder(&ScienceDir);
-    mods::loadAll(&ScienceDir, Running);
+    science_server::start(Running);
+    if Running == Side::Client {
+        science_server::setRejectHandler(ui::showRejection);
+    }
+    let StartsWithEngine = loader::hookEngineInit();
+    loader::done(loader::StepHooks, "");
+    loader::step(loader::StepMods);
+    let Found = mods::discover(&ScienceDir, Running);
+    loader::done(loader::StepMods, &format!("{Found} to load"));
+    loader::step(loader::StepRegister);
+    mods::registerAll();
+    loader::done(loader::StepRegister, "");
+    loader::finish();
+    drop(Opener);
+    if !StartsWithEngine {
+        loader::engineStarting();
+    }
     if Running == Side::Server {
         Log.debug("server side: no overlay or keys; read SCIENCE.log");
         return;

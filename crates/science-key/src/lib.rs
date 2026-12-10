@@ -11,4 +11,4 @@ pub use actions::{ActionCall, inputLogging, setInputLogging, startActions};
 pub use gamemenu::{gameFrame, startGameMenu};
 pub use keybinds::{Chord, Keybind, addKeybind, keybindList, rebind, setConfigFolder};
 pub use science::Key;
-pub use window::{Captured, KeyCall, KeyState, cursorPosition, findGameWindow, installWindowHook, isDown, keyPatches, patchKey, setCapture, setPointerHandler, unpatchKey, unpatchKeysWhere};
+pub use window::{Captured, KeyCall, KeyState, PointerEvent, PointerHandler, cursorPosition, findGameWindow, installWindowHook, isDown, keyPatches, mouseCaptured, patchKey, setCapture, setMouseCapture, setPointerHandler, unpatchKey, unpatchKeysWhere};

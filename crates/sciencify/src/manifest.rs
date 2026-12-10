@@ -9,6 +9,7 @@ pub struct Manifest {
     pub Side: String,
     pub Crate: String,
     pub Assets: String,
+    pub FontSizes: String,
 }
 
 pub const FileName: &str = "Science.toml";
@@ -26,7 +27,7 @@ pub fn validIdentity(Identity: &str) -> bool {
 pub fn read(Folder: &Path) -> Result<Manifest, String> {
     let PathFound = Folder.join(FileName);
     let Text = fs::read_to_string(&PathFound).map_err(|Problem| format!("{}: {Problem} (run sciencify new, or add a Science.toml)", PathFound.display()))?;
-    let mut Found = Manifest { Identity: String::new(), Name: String::new(), Version: "0.1.0".into(), Side: "client".into(), Crate: String::new(), Assets: "assets".into() };
+    let mut Found = Manifest { Identity: String::new(), Name: String::new(), Version: "0.1.0".into(), Side: "client".into(), Crate: String::new(), Assets: "assets".into(), FontSizes: String::new() };
     for Line in Text.lines().map(str::trim) {
         if Line.starts_with('#') || Line.starts_with('[') || Line.is_empty() {
             continue;
@@ -40,6 +41,7 @@ pub fn read(Folder: &Path) -> Result<Manifest, String> {
             "side" => Found.Side = Value.to_ascii_lowercase(),
             "crate" => Found.Crate = Value,
             "assets" => Found.Assets = Value,
+            "font_sizes" => Found.FontSizes = Value,
             _ => {}
         }
     }
@@ -65,7 +67,7 @@ pub fn check(Found: &Manifest) -> Result<(), String> {
 
 pub fn render(Found: &Manifest) -> String {
     format!(
-        "[mod]\nidentity = \"{}\"\nname = \"{}\"\nversion = \"{}\"\nside = \"{}\"\ncrate = \"{}\"\nassets = \"{}\"\n",
-        Found.Identity, Found.Name, Found.Version, Found.Side, Found.Crate, Found.Assets
+        "[mod]\nidentity = \"{}\"\nname = \"{}\"\nside = \"{}\"\ncrate = \"{}\"\nassets = \"{}\"\nfont_sizes = \"16, 24, 32, 48, 64\"\n",
+        Found.Identity, Found.Name, Found.Side, Found.Crate, Found.Assets
     )
 }

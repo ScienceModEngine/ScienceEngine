@@ -101,6 +101,10 @@ unsafe { engine::hook(Target, replacement as *const () as usize, &Original) };
 
 `hook` writes an inline detour. `Original` holds the address that runs the original function. It is set before the hook goes live.
 
+## World and console
+
+`science::engine::world()` returns the current world, to pass as the world context to library functions. `science::engine::consoleCommand(Text)` runs an engine console command, such as `open 127.0.0.1:7777`. Both are available from `Start` on.
+
 ## Other
 
 | Call | Returns |

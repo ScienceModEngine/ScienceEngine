@@ -1,0 +1,13 @@
+[package]
+name = "science-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+science = { path = "../science" }
+science-log = { path = "../science-log" }
+science-engine = { path = "../science-engine" }
+science-shader = { path = "../science-shader" }
+science-key = { path = "../science-key" }
+miniz_oxide = "0.8"

@@ -5,6 +5,8 @@ use science_log::{debug as writeDebug, info as writeLog};
 
 const SettingsText: &str = "; SCIENCE! settings. Values are true or false.
 [Settings]
+; Show the SCIENCE! loader screen while mods register, before the game starts.
+LoaderScreen=true
 ; Skip the startup movies (engine and studio logos). Faster for testing.
 SkipIntro=false
 ; Open the console as soon as the game starts.

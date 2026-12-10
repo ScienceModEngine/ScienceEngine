@@ -1,11 +1,12 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use science::abi::{self, Api, CallHandle, Handler, ModHandle, ModInfo, PropertyInfo, Text, Trigger};
 use science::{Key, Side};
 use science_datatype::{EventCall, PatchMode, patchEvent, unpatchEventsWhere};
 use science_key::{ActionCall, Chord, KeyCall, KeyState, addKeybind, isDown, patchKey, unpatchKeysWhere};
+use science_loadscreen::{Line, Mark};
 use science_log::{Level, alert, debug as writeDebug, info as writeLog, warn as writeWarn, withSource, write};
 
 #[link(name = "kernel32")]
@@ -108,15 +109,24 @@ fn failed(Label: &str, File: &Path, Reason: String) {
 }
 
 struct Candidate {
-    Library: *mut c_void,
+    Library: usize,
     File: PathBuf,
     Identity: String,
     Name: String,
     Version: String,
     Declared: Side,
     Start: usize,
+    Register: usize,
     Needs: Vec<Need>,
 }
+
+struct Ready {
+    Entry: Candidate,
+    Handle: ModHandle,
+    Failed: bool,
+}
+
+static Pending: Mutex<Vec<Ready>> = Mutex::new(Vec::new());
 
 #[derive(Clone)]
 struct Need {
@@ -185,6 +195,7 @@ fn inspect(File: &Path, Running: Side) -> Option<Candidate> {
     let InfoAddress = unsafe { GetProcAddress(Library, c"scienceModInfo".as_ptr() as *const u8) };
     let StartAddress = unsafe { GetProcAddress(Library, c"scienceModStart".as_ptr() as *const u8) };
     let DependsAddress = unsafe { GetProcAddress(Library, c"scienceModDepends".as_ptr() as *const u8) };
+    let RegisterAddress = unsafe { GetProcAddress(Library, c"scienceModRegister".as_ptr() as *const u8) };
     if InfoAddress.is_null() || StartAddress.is_null() {
         unsafe { FreeLibrary(Library) };
         failed(&Label, File, "not a SCIENCE! mod: it has no scienceModInfo/scienceModStart exports (declare it with science::scienceMod!)".to_string());
@@ -235,7 +246,7 @@ fn inspect(File: &Path, Running: Side) -> Option<Candidate> {
         record(ModRecord { Identity, Name, Version, Side: Some(Declared), File: File.to_path_buf(), Loaded: false, Problem: None, Skipped: Some(Why) });
         return None;
     }
-    Some(Candidate { Library, File: File.to_path_buf(), Identity, Name, Version, Declared, Start: StartAddress as usize, Needs })
+    Some(Candidate { Library: Library as usize, File: File.to_path_buf(), Identity, Name, Version, Declared, Start: StartAddress as usize, Register: RegisterAddress as usize, Needs })
 }
 
 fn rejected(Entry: &Candidate, Reason: String) {
@@ -273,7 +284,7 @@ fn writeLoadOrder(PathFound: &Path, Entries: &[(String, bool)]) {
     let _ = std::fs::write(PathFound, Text);
 }
 
-pub fn loadAll(ScienceDir: &Path, Running: Side) {
+pub fn discover(ScienceDir: &Path, Running: Side) -> usize {
     let Folder = ScienceDir.join("Mods");
     let _ = std::fs::create_dir_all(&Folder);
     let Files = modFiles(&Folder);
@@ -306,7 +317,7 @@ pub fn loadAll(ScienceDir: &Path, Running: Side) {
     Candidates.sort_by_key(|Entry| priority(&Entry.Identity));
     let (Enabled, Disabled): (Vec<Candidate>, Vec<Candidate>) = Candidates.into_iter().partition(|Entry| Order.iter().find(|(Known, _)| *Known == Entry.Identity).map(|(_, On)| *On).unwrap_or(true));
     for Entry in Disabled {
-        unsafe { FreeLibrary(Entry.Library) };
+        unsafe { FreeLibrary(Entry.Library as *mut c_void) };
         writeDebug(&format!("skipped {}: off in LoadOrder.ini", Entry.Identity));
         record(ModRecord { Identity: Entry.Identity, Name: Entry.Name, Version: Entry.Version, Side: Some(Entry.Declared), File: Entry.File, Loaded: false, Problem: None, Skipped: Some("off in LoadOrder.ini".to_string()) });
     }
@@ -371,57 +382,176 @@ pub fn loadAll(ScienceDir: &Path, Running: Side) {
             rejected(&Candidates[Index], format!("dependency cycle with {}", Waiting.join(", ")));
         }
     }
-    let mut Failed: Vec<String> = Vec::new();
+    let mut Slots: Vec<Option<Candidate>> = Candidates.into_iter().map(Some).collect();
+    let mut Queue = Vec::new();
     for Index in Order {
-        let Entry = &Candidates[Index];
-        if let Some(Broken) = Entry.Needs.iter().find(|Wanted| !Wanted.Optional && Failed.contains(&Wanted.Identity)) {
-            rejected(Entry, format!("needs {}, which failed to start", describeNeed(Broken)));
-            Failed.push(Entry.Identity.clone());
+        let Some(Entry) = Slots[Index].take() else { continue };
+        let Handle = record(ModRecord {
+            Identity: Entry.Identity.clone(),
+            Name: Entry.Name.clone(),
+            Version: Entry.Version.clone(),
+            Side: Some(Entry.Declared),
+            File: Entry.File.clone(),
+            Loaded: false,
+            Problem: None,
+            Skipped: None,
+        });
+        Queue.push(Ready { Entry, Handle, Failed: false });
+    }
+    let Count = Queue.len();
+    if let Ok(mut Slot) = Pending.lock() {
+        *Slot = Queue;
+    }
+    crate::loader::showMods(records().iter().map(screenLine).collect());
+    Count
+}
+
+fn screenLine(Entry: &ModRecord) -> Line {
+    let Name = if Entry.Name.is_empty() { Entry.Identity.clone() } else { Entry.Name.clone() };
+    match (&Entry.Problem, &Entry.Skipped) {
+        (Some(Problem), _) => Line::new(&Name, Problem, Mark::Failed),
+        (None, Some(Why)) => Line::new(&Name, Why, Mark::Skipped),
+        _ => Line::new(&Name, &Entry.Version, Mark::Waiting),
+    }
+}
+
+fn brokenNeed(Entry: &Candidate, Broken: &[String]) -> Option<String> {
+    Entry.Needs.iter().find(|Wanted| !Wanted.Optional && Broken.contains(&Wanted.Identity)).map(describeNeed)
+}
+
+pub fn registerAll() {
+    let Ok(mut Queue) = Pending.lock() else { return };
+    let Total = Queue.len();
+    let mut Broken: Vec<String> = Vec::new();
+    for (Index, Item) in Queue.iter_mut().enumerate() {
+        crate::loader::registering(Index, Total, Item.Handle, &Item.Entry.Name);
+        if let Some(Need) = brokenNeed(&Item.Entry, &Broken) {
+            Broken.push(Item.Entry.Identity.clone());
+            failMod(Item, format!("needs {Need}, which failed to load"));
             continue;
         }
-        if !startOne(Entry) {
-            Failed.push(Entry.Identity.clone());
+        crate::loader::modState(Item.Handle, Mark::Running, "registering");
+        if registerOne(Item) {
+            crate::loader::modState(Item.Handle, Mark::Done, &Item.Entry.Version);
+        } else {
+            Broken.push(Item.Entry.Identity.clone());
         }
     }
+    crate::loader::registering(Total, Total, usize::MAX, "");
+    crate::loader::registered();
+    let Ready = Queue.iter().filter(|Item| !Item.Failed).count();
+    writeDebug(&format!("{Ready} of {Total} mod(s) registered"));
+}
+
+fn registerOne(Item: &mut Ready) -> bool {
+    let Identity = Item.Entry.Identity.clone();
+    if let Some((_, Size)) = unsafe { crate::peHeader(Item.Entry.Library) } {
+        science_log::registerCode(&Identity, Item.Entry.Library, Size as usize);
+    }
+    let BundleFile = Item.Entry.File.with_extension("sciasset");
+    if BundleFile.exists() {
+        match science_ui::registerBundle(&Identity, &BundleFile) {
+            Ok(Count) => writeDebug(&format!("{Identity}: {Count} compiled asset(s) in {}", BundleFile.display())),
+            Err(Problem) => writeWarn(&format!("{Identity}: {Problem}")),
+        }
+        compileShaders(Item.Handle, &Identity);
+    }
+    if Item.Entry.Register == 0 {
+        return true;
+    }
+    let (Handle, Address) = (Item.Handle, Item.Entry.Register);
+    let Registered = withSource(&Identity, || unsafe {
+        let Register: unsafe extern "C" fn(*const Api, ModHandle) -> bool = std::mem::transmute(Address);
+        Register(&ApiTable, Handle)
+    });
+    if Registered {
+        writeDebug(&format!("registered {Identity}"));
+        return true;
+    }
+    let Reason = takeFailReason(Handle).unwrap_or_else(|| "its register function returned false".to_string());
+    failMod(Item, Reason);
+    false
+}
+
+pub fn startAll() {
+    let Ok(mut Queue) = Pending.lock() else { return };
+    let mut Broken: Vec<String> = Queue.iter().filter(|Item| Item.Failed).map(|Item| Item.Entry.Identity.clone()).collect();
+    for Item in Queue.iter_mut().filter(|Item| !Item.Failed) {
+        if let Some(Need) = brokenNeed(&Item.Entry, &Broken) {
+            Broken.push(Item.Entry.Identity.clone());
+            failMod(Item, format!("needs {Need}, which failed to start"));
+            continue;
+        }
+        if !startOne(Item) {
+            Broken.push(Item.Entry.Identity.clone());
+        }
+    }
+    drop(Queue);
+    shareModList();
     let (Loaded, FailedCount) = summary();
     writeLog(&format!("mods: {Loaded} loaded, {FailedCount} failed"));
 }
 
-fn startOne(Entry: &Candidate) -> bool {
-    let Identity = Entry.Identity.clone();
-    let Handle = record(ModRecord {
-        Identity: Identity.clone(),
-        Name: Entry.Name.clone(),
-        Version: Entry.Version.clone(),
-        Side: Some(Entry.Declared),
-        File: Entry.File.clone(),
-        Loaded: false,
-        Problem: None,
-        Skipped: None,
-    });
-    if let Some((_, Size)) = unsafe { crate::peHeader(Entry.Library as usize) } {
-        science_log::registerCode(&Identity, Entry.Library as usize, Size as usize);
-    }
+fn startOne(Item: &mut Ready) -> bool {
+    let Identity = Item.Entry.Identity.clone();
+    let (Handle, Address) = (Item.Handle, Item.Entry.Start);
     let Started = withSource(&Identity, || unsafe {
-        let Start: unsafe extern "C" fn(*const Api, ModHandle) -> bool = std::mem::transmute(Entry.Start);
+        let Start: unsafe extern "C" fn(*const Api, ModHandle) -> bool = std::mem::transmute(Address);
         Start(&ApiTable, Handle)
     });
     if Started {
         update(Handle, |Record| Record.Loaded = true);
-        writeLog(&format!("loaded {Identity} {} ({}, {} side)", Entry.Version, Entry.Name, Entry.Declared.name()));
+        writeLog(&format!("loaded {Identity} {} ({}, {} side)", Item.Entry.Version, Item.Entry.Name, Item.Entry.Declared.name()));
         return true;
     }
     let Reason = takeFailReason(Handle).unwrap_or_else(|| "its start function returned false".to_string());
+    failMod(Item, Reason);
+    false
+}
+
+fn compileShaders(Handle: ModHandle, Identity: &str) {
+    let Shaders = science_ui::bundleShaders(Identity);
+    if Shaders.is_empty() || crate::runningSide() == Side::Server {
+        return;
+    }
+    let Total = Shaders.len();
+    let mut Ready = 0;
+    for (Index, (Path, Source)) in Shaders.into_iter().enumerate() {
+        crate::loader::modWork(Handle, Some(format!("compiling {Path}")), Some(Index as f32 / Total as f32));
+        match science_shader::register(&science_ui::shaderKey(Identity, &Path), &Source) {
+            Ok(_) => Ready += 1,
+            Err(Problem) => write(Identity, Level::Error, &format!("shader {Path} did not compile:\n{Problem}")),
+        }
+    }
+    writeDebug(&format!("{Identity}: {Ready} of {Total} shader(s) compiled"));
+}
+
+fn shareModList() {
+    let Loaded: Vec<science_server::LocalMod> = records()
+        .into_iter()
+        .filter(|Entry| Entry.Loaded)
+        .map(|Entry| science_server::LocalMod { Both: Entry.Side == Some(Side::Both), Identity: Entry.Identity, Name: Entry.Name, Version: Entry.Version })
+        .collect();
+    writeDebug(&format!("{} mod(s) must match between server and client", Loaded.iter().filter(|Entry| Entry.Both).count()));
+    science_server::setLocalMods(Loaded);
+}
+
+fn failMod(Item: &mut Ready, Reason: String) {
+    Item.Failed = true;
+    let Identity = Item.Entry.Identity.clone();
     let Removed = unpatchEventsWhere(|Existing| Existing.Source == Identity) + unpatchKeysWhere(|Existing| Existing.Source == Identity);
     if Removed > 0 {
         writeWarn(&format!("removed {Removed} patch(es) left by {Identity}"));
     }
     if let Ok(mut Published) = Interfaces.write() {
-        Published.retain(|Item| Item.Owner != Identity);
+        Published.retain(|Entry| Entry.Owner != Identity);
     }
-    update(Handle, |Record| Record.Problem = Some(Reason.clone()));
+    science_ui::removeOwner(&Identity);
+    science_server::removeOwner(&Identity);
+    science_shader::removeOwner(&format!("mod:{Identity}:"));
+    update(Item.Handle, |Record| Record.Problem = Some(Reason.clone()));
+    crate::loader::modState(Item.Handle, Mark::Failed, &Reason);
     alert(&Identity, FailTitle, &Reason);
-    false
 }
 
 struct PublishedInterface {
@@ -447,11 +577,19 @@ fn takeFailReason(Handle: ModHandle) -> Option<String> {
     Some(List.remove(Index).1)
 }
 
+pub const CoreHandle: ModHandle = usize::MAX;
+
 fn displayNameOf(Handle: ModHandle) -> String {
+    if Handle == CoreHandle {
+        return science_log::CoreSource.to_string();
+    }
     Records.read().ok().and_then(|List| List.get(Handle).map(|Entry| if Entry.Name.is_empty() { Entry.Identity.clone() } else { Entry.Name.clone() })).unwrap_or_else(|| "Mods".to_string())
 }
 
 fn sourceOf(Handle: ModHandle) -> String {
+    if Handle == CoreHandle {
+        return science_log::CoreSource.to_string();
+    }
     Records.read().ok().and_then(|List| List.get(Handle).map(|Entry| Entry.Identity.clone())).unwrap_or_else(|| "unknown-mod".to_string())
 }
 
@@ -696,11 +834,17 @@ unsafe extern "C" fn apiRunOnGameThread(Run: Trigger, UserData: *mut c_void) {
 }
 
 unsafe extern "C" fn apiFindObject(Class: Text, Path: Text) -> usize {
+    if crate::loader::tooEarly("finding objects") {
+        return 0;
+    }
     let (Class, Path) = unsafe { (Class.read(), Path.read()) };
     science_engine::findObject(science_engine::classByPath(&Class), Path.trim())
 }
 
 unsafe extern "C" fn apiLoadObject(Class: Text, Path: Text) -> usize {
+    if crate::loader::tooEarly("loading objects") {
+        return 0;
+    }
     let (Class, Path) = unsafe { (Class.read(), Path.read()) };
     let ClassObject = science_engine::classByPath(&Class);
     let Found = science_engine::findObject(ClassObject, Path.trim());
@@ -770,23 +914,29 @@ unsafe extern "C" fn apiDestroyStruct(Struct: usize, Memory: *mut u8) {
 }
 
 unsafe extern "C" fn apiMakeName(Value: Text) -> u64 {
+    if crate::loader::tooEarly("making names") {
+        return 0;
+    }
     science_engine::makeFName(&unsafe { Value.read() })
 }
 
 unsafe extern "C" fn apiNameText(Name: u64, Out: *mut u8, Capacity: usize) -> usize {
+    if crate::loader::tooEarly("reading names") {
+        return 0;
+    }
     let Held = Name;
     let Value = unsafe { science_engine::fnameToString(&Held as *const u64 as usize) };
     copyOut(&Value, Out, Capacity)
 }
 
 unsafe extern "C" fn apiMakeString(Value: Text, Out: *mut u8) {
-    if !Out.is_null() {
+    if !Out.is_null() && !crate::loader::tooEarly("making strings") {
         unsafe { science_engine::writeString(&Value.read(), Out) }
     }
 }
 
 unsafe extern "C" fn apiMakeText(Value: Text, Out: *mut u8) {
-    if !Out.is_null() {
+    if !Out.is_null() && !crate::loader::tooEarly("making text") {
         unsafe { science_engine::writeText(&Value.read(), Out) }
     }
 }
@@ -821,7 +971,7 @@ unsafe extern "C" fn apiLookup(Mod: ModHandle, Identity: Text, Name: Text, Versi
 
 unsafe extern "C" fn apiModLoaded(Identity: Text, Out: *mut u8, Capacity: usize) -> usize {
     let Identity = unsafe { Identity.read() };
-    let Found = records().into_iter().find(|Entry| Entry.Identity == Identity && Entry.Loaded).map(|Entry| Entry.Version);
+    let Found = records().into_iter().find(|Entry| Entry.Identity == Identity && Entry.Problem.is_none() && Entry.Skipped.is_none()).map(|Entry| Entry.Version);
     match Found {
         Some(Version) => copyOut(if Version.is_empty() { "0.0.0" } else { &Version }, Out, Capacity),
         None => 0,
@@ -847,6 +997,214 @@ unsafe extern "C" fn apiSettingValue(Mod: ModHandle, Name: Text) -> f32 {
 
 unsafe extern "C" fn apiOnSetting(Mod: ModHandle, Name: Text, Run: abi::ValueHandler, UserData: *mut c_void) -> bool {
     crate::settingsmenu::onChange(&sourceOf(Mod), &unsafe { Name.read() }, Run, UserData)
+}
+
+unsafe extern "C" fn apiUiCreatePanel(Mod: ModHandle, Name: Text) -> u64 {
+    if crate::runningSide() == Side::Server {
+        return 0;
+    }
+    science_ui::createPanel(&sourceOf(Mod), &unsafe { Name.read() })
+}
+
+unsafe extern "C" fn apiUiCreateElement(Mod: ModHandle, Panel: u64, Kind: u32, Name: Text) -> u64 {
+    science_ui::createElement(&sourceOf(Mod), Panel, Kind, &unsafe { Name.read() })
+}
+
+unsafe extern "C" fn apiUiDestroy(Mod: ModHandle, Target: u64) -> bool {
+    science_ui::destroy(&sourceOf(Mod), Target)
+}
+
+unsafe extern "C" fn apiUiSet(Mod: ModHandle, Target: u64, Property: u32, Values: *const f32, Count: usize, Value: Text) -> bool {
+    let Numbers: &[f32] = if Values.is_null() || Count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(Values, Count.min(64)) } };
+    science_ui::set(&sourceOf(Mod), Target, Property, Numbers, &unsafe { Value.read() })
+}
+
+unsafe extern "C" fn apiUiGet(Mod: ModHandle, Target: u64, Property: u32, Out: *mut f32, Capacity: usize) -> usize {
+    let Found = science_ui::get(&sourceOf(Mod), Target, Property);
+    if !Out.is_null() {
+        for (Index, Value) in Found.iter().take(Capacity).enumerate() {
+            unsafe { *Out.add(Index) = *Value };
+        }
+    }
+    Found.len()
+}
+
+unsafe extern "C" fn apiUiOnEvent(Mod: ModHandle, Target: u64, Run: abi::UiHandler, UserData: *mut c_void) -> bool {
+    science_ui::onEvent(&sourceOf(Mod), Target, Run, UserData)
+}
+
+unsafe extern "C" fn apiUiScreen(Out: *mut f32) -> bool {
+    if Out.is_null() {
+        return false;
+    }
+    let Found = science_ui::screen();
+    for (Index, Value) in Found.iter().enumerate() {
+        unsafe { *Out.add(Index) = *Value };
+    }
+    true
+}
+
+unsafe extern "C" fn apiLoadingStep(Mod: ModHandle, Step: Text) {
+    crate::loader::modWork(Mod, Some(unsafe { Step.read() }), None);
+}
+
+unsafe extern "C" fn apiLoadingProgress(Mod: ModHandle, Fraction: f32) {
+    crate::loader::modWork(Mod, None, Some(Fraction));
+}
+
+fn validChannel(Name: &str) -> bool {
+    !Name.is_empty() && Name.len() <= 96 && Name.chars().all(|Letter| Letter.is_ascii_alphanumeric() || matches!(Letter, '.' | '_' | '-' | ':'))
+}
+
+fn bytesOf<'a>(Data: *const u8, Size: usize) -> &'a [u8] {
+    if Data.is_null() || Size == 0 { &[] } else { unsafe { std::slice::from_raw_parts(Data, Size) } }
+}
+
+fn onGameThread(Run: impl FnOnce() + Send + 'static) {
+    if science_engine::isInGameThread() {
+        Run();
+    } else {
+        science_engine::runOnGameThread(Run);
+    }
+}
+
+unsafe extern "C" fn apiNetMode() -> u32 {
+    science_server::netMode()
+}
+
+unsafe extern "C" fn apiNetSend(Mod: ModHandle, Channel: Text, Target: u64, Data: *const u8, Size: usize) -> bool {
+    let Name = unsafe { Channel.read() };
+    if !validChannel(&Name) {
+        writeWarn(&format!("{}: channel name \"{Name}\" must be letters, digits, '.', '_', '-' or ':'", sourceOf(Mod)));
+        return false;
+    }
+    science_server::send(&sourceOf(Mod), &Name, Target, bytesOf(Data, Size))
+}
+
+unsafe extern "C" fn apiNetListen(Mod: ModHandle, Channel: Text, Side: u32, Run: abi::NetHandler, UserData: *mut c_void) -> bool {
+    let Name = unsafe { Channel.read() };
+    if !validChannel(&Name) {
+        writeWarn(&format!("{}: channel name \"{Name}\" must be letters, digits, '.', '_', '-' or ':'", sourceOf(Mod)));
+        return false;
+    }
+    let Data = Arc::new(Opaque(UserData));
+    science_server::listen(&sourceOf(Mod), &Name, Side, Arc::new(move |Client: u64, Bytes: &[u8]| unsafe { Run(Data.0, Client, Bytes.as_ptr(), Bytes.len()) }));
+    true
+}
+
+unsafe extern "C" fn apiClientList(Out: *mut u64, Capacity: usize) -> usize {
+    let Ids = science_server::clientIds();
+    if !Out.is_null() {
+        unsafe { std::ptr::copy_nonoverlapping(Ids.as_ptr(), Out, Ids.len().min(Capacity)) };
+    }
+    Ids.len()
+}
+
+unsafe extern "C" fn apiClientText(Client: u64, What: u32, Out: *mut u8, Capacity: usize) -> usize {
+    let Value = match What {
+        abi::ClientTextName => science_server::clientName(Client),
+        abi::ClientTextSaveId => science_server::clientSaveId(Client),
+        abi::ClientTextMods => science_server::clientMods(Client).into_iter().map(|(Identity, Version)| format!("{Identity}@{Version}")).collect::<Vec<_>>().join("~"),
+        _ => String::new(),
+    };
+    copyOut(&Value, Out, Capacity)
+}
+
+unsafe extern "C" fn apiClientObject(Client: u64, What: u32) -> usize {
+    match What {
+        abi::ClientObjectController => science_server::clientController(Client),
+        abi::ClientObjectPlayerState => science_server::clientPlayerState(Client),
+        abi::ClientObjectSave => science_server::clientSave(Client),
+        _ => 0,
+    }
+}
+
+unsafe extern "C" fn apiClientFlag(Client: u64, What: u32) -> bool {
+    match What {
+        abi::ClientFlagLocal => science_server::clientLocal(Client),
+        abi::ClientFlagScience => science_server::clientHasScience(Client),
+        _ => false,
+    }
+}
+
+unsafe extern "C" fn apiClientKick(Client: u64, Reason: Text) -> bool {
+    let Reason = unsafe { Reason.read() };
+    onGameThread(move || {
+        science_server::kick(Client, &Reason);
+    });
+    true
+}
+
+unsafe extern "C" fn apiOnGameEvent(Mod: ModHandle, Run: abi::GameEventHandler, UserData: *mut c_void) -> bool {
+    let Data = Arc::new(Opaque(UserData));
+    science_server::watchEvents(&sourceOf(Mod), Arc::new(move |Event: u32, Client: u64, Detail: &str| unsafe { Run(Data.0, Event, Client, Text::from(Detail)) }));
+    true
+}
+
+fn scopeOf(Scope: u64) -> Option<u64> {
+    if Scope == abi::DataWorld { None } else { Some(Scope) }
+}
+
+unsafe extern "C" fn apiDataGet(Mod: ModHandle, Scope: u64, Key: Text, Out: *mut u8, Capacity: usize) -> isize {
+    match science_server::dataGet(&sourceOf(Mod), scopeOf(Scope), &unsafe { Key.read() }) {
+        Some(Value) => {
+            if !Out.is_null() {
+                unsafe { std::ptr::copy_nonoverlapping(Value.as_ptr(), Out, Value.len().min(Capacity)) };
+            }
+            Value.len() as isize
+        }
+        None => -1,
+    }
+}
+
+unsafe extern "C" fn apiDataSet(Mod: ModHandle, Scope: u64, Key: Text, Data: *const u8, Size: usize) -> bool {
+    science_server::dataSet(&sourceOf(Mod), scopeOf(Scope), &unsafe { Key.read() }, bytesOf(Data, Size))
+}
+
+unsafe extern "C" fn apiDataRemove(Mod: ModHandle, Scope: u64, Key: Text) -> bool {
+    science_server::dataRemove(&sourceOf(Mod), scopeOf(Scope), &unsafe { Key.read() })
+}
+
+unsafe extern "C" fn apiServerText(What: u32, Out: *mut u8, Capacity: usize) -> usize {
+    if What != abi::ServerTextMods {
+        return 0;
+    }
+    match science_server::serverMods() {
+        Some(List) => copyOut(&format!("+{}", List.into_iter().map(|Entry| format!("{}@{}", Entry.Identity, Entry.Version)).collect::<Vec<_>>().join("~")), Out, Capacity),
+        None => 0,
+    }
+}
+
+unsafe extern "C" fn apiCurrentWorld() -> usize {
+    if crate::loader::tooEarly("the world") { 0 } else { science_server::currentWorld() }
+}
+
+unsafe extern "C" fn apiConsoleCommand(Command: Text) -> bool {
+    if crate::loader::tooEarly("console commands") {
+        return false;
+    }
+    let Command = unsafe { Command.read() };
+    onGameThread(move || {
+        science_server::consoleCommand(&Command);
+    });
+    true
+}
+
+unsafe extern "C" fn apiLoadingShader(Mod: ModHandle, Name: Text, Source: Text) -> bool {
+    let (Owner, Name, Source) = (sourceOf(Mod), unsafe { Name.read() }, unsafe { Source.read() });
+    if crate::runningSide() == Side::Server {
+        return true;
+    }
+    match science_shader::register(&science_ui::shaderKey(&Owner, &Name), &Source) {
+        Ok(_) => {
+            writeDebug(&format!("{Owner}: shader {Name} compiled"));
+            true
+        }
+        Err(Problem) => {
+            write(&Owner, Level::Error, &format!("shader {Name} did not compile:\n{Problem}"));
+            false
+        }
+    }
 }
 
 pub static ApiTable: Api = Api {
@@ -888,4 +1246,29 @@ pub static ApiTable: Api = Api {
     addSetting: apiAddSetting,
     settingValue: apiSettingValue,
     onSetting: apiOnSetting,
+    uiCreatePanel: apiUiCreatePanel,
+    uiCreateElement: apiUiCreateElement,
+    uiDestroy: apiUiDestroy,
+    uiSet: apiUiSet,
+    uiGet: apiUiGet,
+    uiOnEvent: apiUiOnEvent,
+    uiScreen: apiUiScreen,
+    loadingStep: apiLoadingStep,
+    loadingProgress: apiLoadingProgress,
+    netMode: apiNetMode,
+    netSend: apiNetSend,
+    netListen: apiNetListen,
+    clientList: apiClientList,
+    clientText: apiClientText,
+    clientObject: apiClientObject,
+    clientFlag: apiClientFlag,
+    clientKick: apiClientKick,
+    onGameEvent: apiOnGameEvent,
+    dataGet: apiDataGet,
+    dataSet: apiDataSet,
+    dataRemove: apiDataRemove,
+    serverText: apiServerText,
+    currentWorld: apiCurrentWorld,
+    consoleCommand: apiConsoleCommand,
+    loadingShader: apiLoadingShader,
 };

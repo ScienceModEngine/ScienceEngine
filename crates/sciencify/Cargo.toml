@@ -7,3 +7,8 @@ license.workspace = true
 [[bin]]
 name = "sciencify"
 path = "src/main.rs"
+
+[dependencies]
+png = "0.17"
+fontdue = "0.9"
+miniz_oxide = "0.8"

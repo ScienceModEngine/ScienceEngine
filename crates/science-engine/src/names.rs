@@ -61,6 +61,37 @@ pub unsafe fn fnameToString(Name: usize) -> String {
     }
 }
 
+pub unsafe fn readString(At: *const FString) -> String {
+    unsafe {
+        if At.is_null() || (*At).Data.is_null() || (*At).Num <= 0 {
+            return String::new();
+        }
+        let Length = ((*At).Num as usize).min(1 << 20);
+        let Chars = std::slice::from_raw_parts((*At).Data, Length);
+        let End = Chars.iter().position(|Letter| *Letter == 0).unwrap_or(Length);
+        String::from_utf16_lossy(&Chars[..End])
+    }
+}
+
+pub unsafe fn freeString(At: *mut FString) {
+    let Free = address("FMemoryFree");
+    unsafe {
+        if At.is_null() || (*At).Data.is_null() || Free == 0 {
+            return;
+        }
+        let Release: FreeFn = std::mem::transmute(Free);
+        Release((*At).Data);
+        *At = FString { Data: std::ptr::null_mut(), Num: 0, Max: 0 };
+    }
+}
+
+pub unsafe fn replaceString(At: *mut FString, Value: &str) {
+    unsafe {
+        freeString(At);
+        crate::raw::writeString(Value, At as *mut u8);
+    }
+}
+
 pub unsafe fn nameOf(Object: usize) -> String {
     if Object == 0 { String::new() } else { unsafe { fnameToString(Object + NameOffset) } }
 }

@@ -5,13 +5,19 @@ members = [
     "crates/science-engine",
     "crates/science-datatype",
     "crates/science-key",
+    "crates/science-ui",
+    "crates/science-loadscreen",
+    "crates/science-server",
+    "crates/science-shader",
     "crates/science-proxy",
     "crates/sciencify",
     "mods/title-test",
+    "mods/net-test",
     "mods/util-test",
     "mods/util-test-api",
     "xtask",
 ]
+exclude = ["mods/shader-test"]
 resolver = "2"
 
 [workspace.package]

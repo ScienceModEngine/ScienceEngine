@@ -1,6 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use science_log::{CoreSource, Level, write as writeLog};
 
@@ -36,7 +36,7 @@ impl Color {
         Color { A: (self.A as f32 * Amount.clamp(0.0, 1.0)) as u8, ..self }
     }
 
-    fn linear(self) -> [f32; 4] {
+    pub fn linear(self) -> [f32; 4] {
         let channel = |Value: u8| {
             let Normal = Value as f32 / 255.0;
             if Normal <= 0.04045 { Normal / 12.92 } else { ((Normal + 0.055) / 1.055).powf(2.4) }
@@ -59,7 +59,6 @@ type LoadObjectFn = unsafe extern "system" fn(usize, usize, *const u16, *const u
 
 static RenderInfo: [u64; 16] = [0; 16];
 static SizeOffset: AtomicUsize = AtomicUsize::new(0);
-static BaseSize: AtomicI32 = AtomicI32::new(0);
 
 fn fontSizeSlot(Font: usize) -> Option<*mut i32> {
     if Font == 0 {
@@ -82,11 +81,7 @@ struct SizedFont {
 fn sizeFont(Font: usize, Scale: f32) -> SizedFont {
     let Some(Slot) = fontSizeSlot(Font) else { return SizedFont { Slot: None, Previous: 0, Residual: Scale } };
     let Previous = unsafe { *Slot };
-    let mut Base = BaseSize.load(Ordering::Relaxed);
-    if Base <= 0 {
-        Base = Previous.max(1);
-        BaseSize.store(Base, Ordering::Relaxed);
-    }
+    let Base = Previous.max(1);
     let Wanted = ((Base as f32 * Scale).round() as i32).clamp(1, 400);
     unsafe { *Slot = Wanted };
     SizedFont { Slot: Some(Slot), Previous, Residual: Scale * Base as f32 / Wanted as f32 }
@@ -109,6 +104,51 @@ pub struct Canvas {
 impl Canvas {
     pub fn size(&self) -> (f32, f32) {
         unsafe { (*((self.Object + ClipXOffset) as *const f32), *((self.Object + ClipYOffset) as *const f32)) }
+    }
+
+    pub fn image(&self, Texture: usize, X: f32, Y: f32, Width: f32, Height: f32, Coords: [f32; 4], Tint: Color) {
+        let Draw = address("CanvasDrawTile");
+        let Resource = crate::textures::textureResource(Texture);
+        if Draw == 0 || Resource == 0 || Width <= 0.0 || Height <= 0.0 || Tint.A == 0 {
+            return;
+        }
+        let Linear = Tint.linear();
+        unsafe {
+            let Call: DrawTileFn = std::mem::transmute(Draw);
+            Call(self.Surface, X as f64, Y as f64, Width as f64, Height as f64, Coords[0], Coords[1], Coords[2], Coords[3], &Linear, Resource, true);
+        }
+    }
+
+    pub fn imageRotated(&self, Texture: usize, X: f32, Y: f32, Width: f32, Height: f32, Coords: [f32; 4], Tint: Color, Degrees: f32) {
+        if Texture == 0 || Width <= 0.0 || Height <= 0.0 || Tint.A == 0 {
+            return;
+        }
+        crate::raw::callNamed(self.Object, "K2_DrawTexture", |Block| {
+            Block.setPointer("RenderTexture", Texture);
+            Block.setPair("ScreenPosition", X, Y);
+            Block.setPair("ScreenSize", Width, Height);
+            Block.setPair("CoordinatePosition", Coords[0], Coords[1]);
+            Block.setPair("CoordinateSize", Coords[2] - Coords[0], Coords[3] - Coords[1]);
+            Block.setColor("RenderColor", Tint.linear());
+            Block.setByte("BlendMode", 2);
+            Block.setFloat("Rotation", Degrees);
+            Block.setPair("PivotPoint", 0.5, 0.5);
+        });
+    }
+
+    pub fn material(&self, Material: usize, X: f32, Y: f32, Width: f32, Height: f32, Coords: [f32; 4], Degrees: f32) {
+        if Material == 0 || Width <= 0.0 || Height <= 0.0 {
+            return;
+        }
+        crate::raw::callNamed(self.Object, "K2_DrawMaterial", |Block| {
+            Block.setPointer("RenderMaterial", Material);
+            Block.setPair("ScreenPosition", X, Y);
+            Block.setPair("ScreenSize", Width, Height);
+            Block.setPair("CoordinatePosition", Coords[0], Coords[1]);
+            Block.setPair("CoordinateSize", Coords[2] - Coords[0], Coords[3] - Coords[1]);
+            Block.setFloat("Rotation", Degrees);
+            Block.setPair("PivotPoint", 0.5, 0.5);
+        });
     }
 
     pub fn fill(&self, X: f32, Y: f32, Width: f32, Height: f32, Paint: Color) {

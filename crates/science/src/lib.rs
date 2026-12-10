@@ -3,6 +3,8 @@
 pub mod abi;
 pub mod engine;
 mod game;
+pub mod net;
+pub mod ui;
 mod keys;
 
 pub use game::{Action, KeybindSection, TitleButton};
@@ -594,7 +596,34 @@ fn installPanicHook() {
     }));
 }
 
-pub unsafe fn startMod(Table: *const Api, Handle: ModHandle, Start: fn(&Mod) -> Result<(), String>) -> bool {
+#[doc(hidden)]
+pub fn linkLoader(Table: &'static Api, Handle: ModHandle) {
+    let _ = Linked.set(Link { Table, Handle });
+}
+
+pub struct Loading {
+    Handle: ModHandle,
+}
+
+impl Loading {
+    pub fn step(&self, Step: &str) {
+        if let Some(Link) = link() {
+            unsafe { (Link.Table.loadingStep)(self.Handle, Text::from(Step)) };
+        }
+    }
+
+    pub fn progress(&self, Fraction: f32) {
+        if let Some(Link) = link() {
+            unsafe { (Link.Table.loadingProgress)(self.Handle, Fraction) };
+        }
+    }
+
+    pub fn shader(&self, Name: &str, Source: &str) -> bool {
+        link().map(|Link| unsafe { (Link.Table.loadingShader)(self.Handle, Text::from(Name), Text::from(Source)) }).unwrap_or(false)
+    }
+}
+
+unsafe fn runStage(Table: *const Api, Handle: ModHandle, Doing: &str, Run: impl FnOnce(&Mod) -> Result<(), String>) -> bool {
     if Table.is_null() {
         return false;
     }
@@ -605,13 +634,21 @@ pub unsafe fn startMod(Table: *const Api, Handle: ModHandle, Start: fn(&Mod) -> 
     let _ = Linked.set(Link { Table, Handle });
     installPanicHook();
     let Science = Mod { Handle };
-    let Reason = match catch_unwind(AssertUnwindSafe(|| Start(&Science))) {
+    let Reason = match catch_unwind(AssertUnwindSafe(|| Run(&Science))) {
         Ok(Ok(())) => return true,
         Ok(Err(Reason)) => Reason,
-        Err(Payload) => format!("panicked while starting: {}", panicText(Payload.as_ref())),
+        Err(Payload) => format!("panicked while {Doing}: {}", panicText(Payload.as_ref())),
     };
     unsafe { (Table.fail)(Handle, Text::from(&Reason)) };
     false
+}
+
+pub unsafe fn registerMod(Table: *const Api, Handle: ModHandle, Register: fn(&Mod, &Loading) -> Result<(), String>) -> bool {
+    unsafe { runStage(Table, Handle, "registering", |Science| Register(Science, &Loading { Handle })) }
+}
+
+pub unsafe fn startMod(Table: *const Api, Handle: ModHandle, Start: fn(&Mod) -> Result<(), String>) -> bool {
+    unsafe { runStage(Table, Handle, "starting", Start) }
 }
 
 #[macro_export]
@@ -623,6 +660,7 @@ macro_rules! scienceMod {
         $(, Depends: [$($Depends:expr),* $(,)?])?
         $(, Optional: [$($Optional:expr),* $(,)?])?
         $(, Parts: [$($Part:ident),* $(,)?])?
+        $(, Register: $Register:path)?
         $(, Start: $Start:path)?
         $(,)?
     ) => {
@@ -656,6 +694,13 @@ macro_rules! scienceMod {
             }
             ScienceDependencies.as_ptr()
         }
+
+        $(
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn scienceModRegister(ScienceApiTable: *const $crate::abi::Api, ScienceHandle: $crate::abi::ModHandle) -> bool {
+                unsafe { $crate::registerMod(ScienceApiTable, ScienceHandle, $Register) }
+            }
+        )?
 
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn scienceModStart(ScienceApiTable: *const $crate::abi::Api, ScienceHandle: $crate::abi::ModHandle) -> bool {

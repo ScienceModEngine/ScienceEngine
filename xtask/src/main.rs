@@ -76,6 +76,13 @@ fn main() -> ExitCode {
             Some(Name) => removeMod(Chosen, Name, flag("--game")),
             None => Err("unmod <name>".into()),
         },
+        "addr" => gameDir(Chosen, flag("--game")).and_then(|Dir| {
+            let Rvas: Vec<usize> = Words.iter().filter_map(|Word| usize::from_str_radix(Word.trim_start_matches("0x").trim_start_matches('+'), 16).ok()).collect();
+            for (Rva, Name, Start) in science_engine::nearestPublic(&Dir.join(Chosen.Exe).with_extension("pdb"), &Rvas)? {
+                println!("{Rva:#010x}  {Name} + {:#x}", Rva - Start);
+            }
+            Ok(())
+        }),
         "symbols" => gameDir(Chosen, flag("--game")).and_then(|Dir| {
             let Found = science_engine::searchPdb(&Dir.join(Chosen.Exe).with_extension("pdb"), &Words)?;
             for (Name, Rva) in &Found {

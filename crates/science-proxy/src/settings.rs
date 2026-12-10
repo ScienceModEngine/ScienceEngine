@@ -10,5 +10,9 @@ pub fn setting(Name: &str) -> Option<String> {
 }
 
 pub fn enabled(Name: &str) -> bool {
-    setting(Name).map(|Value| Value.eq_ignore_ascii_case("true") || Value == "1" || Value.eq_ignore_ascii_case("yes")).unwrap_or(false)
+    enabledOr(Name, false)
+}
+
+pub fn enabledOr(Name: &str, Default: bool) -> bool {
+    setting(Name).map(|Value| Value.eq_ignore_ascii_case("true") || Value == "1" || Value.eq_ignore_ascii_case("yes")).unwrap_or(Default)
 }
