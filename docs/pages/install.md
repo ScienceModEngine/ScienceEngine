@@ -9,27 +9,56 @@ SCIENCE! is a single DLL placed next to the game executable. The game loads it a
 
 Both are the same DLL under a different name. It detects which executable loaded it.
 
-## Build and install from source
+## Windows
 
-Requires Rust. On Linux the MinGW cross linker is also required (`x86_64-w64-mingw32-gcc`).
+1. Install Rust from [rustup.rs](https://rustup.rs) with the default setup, including the Visual Studio C++ build tools.
+2. Run:
 
 ```
+git clone https://github.com/ScienceModEngine/ScienceEngine
+cd ScienceEngine
 cargo xtask install
-cargo xtask install --server
 ```
 
-The commands find the game through your Steam libraries. Pass `--game <folder>` or set `SCIENCE_GAME_DIR` (client) or `SCIENCE_SERVER_DIR` (server) if it is somewhere else.
+3. Start the game from Steam. Nothing else needs to be set.
 
-## Linux and Proton
+## Linux (Steam with Proton)
 
-Wine prefers its own built-in copy of these DLLs. Set the Steam launch options so it loads SCIENCE! first.
+1. Install Rust from [rustup.rs](https://rustup.rs), then run `rustup target add x86_64-pc-windows-gnu`.
+2. Install the MinGW cross compiler.
 
-| Install | Launch options |
+| Distribution | Command |
 | --- | --- |
-| Game client | `WINEDLLOVERRIDES="dwmapi=n,b" %command%` |
-| Dedicated server | `WINEDLLOVERRIDES="dsound=n,b" %command%` |
+| Arch, CachyOS, Manjaro | `sudo pacman -S mingw-w64-gcc` |
+| Debian, Ubuntu, Mint | `sudo apt install gcc-mingw-w64-x86-64` |
+| Fedora | `sudo dnf install mingw64-gcc` |
 
-Windows needs no extra setting.
+3. Run:
+
+```
+git clone https://github.com/ScienceModEngine/ScienceEngine
+cd ScienceEngine
+cargo xtask install
+```
+
+4. In Steam, open Abiotic Factor > Properties > General > Launch Options and enter `WINEDLLOVERRIDES="dwmapi=n,b" %command%`. Proton uses its own copy of the DLL unless told otherwise.
+5. Start the game from Steam.
+
+## Dedicated server
+
+`cargo xtask install --server` installs SCIENCE! next to the server as `dsound.dll`. On Linux the server needs the launch option `WINEDLLOVERRIDES="dsound=n,b" %command%`.
+
+## Check that it works
+
+The Mods button on the title screen is red, and the tilde key opens the console. `cargo xtask log` prints the log.
+
+## Other locations
+
+The install command finds the game through your Steam libraries. Otherwise pass `--game <folder>` (the folder with `AbioticFactor-Win64-Shipping.exe`) or set `SCIENCE_GAME_DIR`, or `SCIENCE_SERVER_DIR` for the server.
+
+## Update
+
+Run `git pull`, then `cargo xtask install` again. On Windows close the game first.
 
 ## Files
 
