@@ -1,0 +1,17 @@
+[package]
+name = "science-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[lib]
+name = "dwmapi"
+crate-type = ["cdylib"]
+
+[dependencies]
+science = { path = "../science" }
+science-log = { path = "../science-log" }
+science-engine = { path = "../science-engine" }
+science-datatype = { path = "../science-datatype" }
+science-key = { path = "../science-key" }

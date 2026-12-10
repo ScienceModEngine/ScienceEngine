@@ -1,0 +1,24 @@
+[workspace]
+members = [
+    "crates/science",
+    "crates/science-log",
+    "crates/science-engine",
+    "crates/science-datatype",
+    "crates/science-key",
+    "crates/science-proxy",
+    "crates/sciencify",
+    "mods/title-test",
+    "mods/util-test",
+    "mods/util-test-api",
+    "xtask",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+debug = 1

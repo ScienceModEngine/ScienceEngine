@@ -1,0 +1,11 @@
+[package]
+name = "science-key"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+science = { path = "../science" }
+science-log = { path = "../science-log" }
+science-engine = { path = "../science-engine" }
+science-datatype = { path = "../science-datatype" }

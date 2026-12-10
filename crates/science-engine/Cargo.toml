@@ -1,0 +1,12 @@
+[package]
+name = "science-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pdb = "0.8"
+science-log = { path = "../science-log" }
+
+[target.'cfg(windows)'.dependencies]
+retour = "0.3"
