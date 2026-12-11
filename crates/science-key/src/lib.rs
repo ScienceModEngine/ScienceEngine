@@ -5,6 +5,7 @@ mod actions;
 mod gamemenu;
 mod keybinds;
 mod keymap;
+mod typing;
 mod window;
 
 pub use actions::{ActionCall, inputLogging, setInputLogging, startActions};

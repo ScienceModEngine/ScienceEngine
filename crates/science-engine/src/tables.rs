@@ -299,6 +299,11 @@ pub fn addRow(Owner: &str, Table: usize, Name: u64, Row: *const u8) -> bool {
     true
 }
 
+pub fn addedRows() -> Vec<(String, String, String)> {
+    let Found: Vec<(String, String, u64)> = Changes.lock().map(|List| List.iter().filter(|Item| Item.Added && Item.Original.is_none()).map(|Item| (Item.Owner.clone(), Item.Path.clone(), Item.Name)).collect()).unwrap_or_default();
+    Found.into_iter().map(|(Owner, Path, Name)| (Owner, Path, unsafe { crate::names::fnameToString(&Name as *const u64 as usize) })).collect()
+}
+
 pub fn removeRow(Owner: &str, Table: usize, Name: u64) -> bool {
     let Some(RemoveRow) = (unsafe { native::<RemoveRowFn>("DataTableRemoveRow") }) else { return false };
     if Table == 0 {

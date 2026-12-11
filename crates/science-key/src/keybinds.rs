@@ -166,10 +166,15 @@ pub fn keybindList() -> Vec<Keybind> {
     Binds.read().map(|List| List.clone()).unwrap_or_default()
 }
 
-pub(crate) fn fireKeybinds(Pressed: Key) -> bool {
+pub(crate) fn fireKeybinds(Pressed: Key, OnlyCore: bool) -> bool {
     let Matches: Vec<(String, Arc<dyn Fn() + Send + Sync>)> = Binds
         .read()
-        .map(|List| List.iter().filter(|Bind| Bind.Bound && Bind.Current.Key == Pressed && Bind.Current.held()).map(|Bind| (Bind.Source.clone(), Bind.Run.clone())).collect())
+        .map(|List| {
+            List.iter()
+                .filter(|Bind| Bind.Bound && Bind.Current.Key == Pressed && Bind.Current.held() && (!OnlyCore || Bind.Source == science_log::CoreSource))
+                .map(|Bind| (Bind.Source.clone(), Bind.Run.clone()))
+                .collect()
+        })
         .unwrap_or_default();
     for (Source, Run) in &Matches {
         withSource(Source, || Run());

@@ -3,6 +3,7 @@
 
 mod admin;
 mod cheats;
+mod commands;
 mod edition;
 mod lifecycle;
 mod secret;
@@ -229,6 +230,7 @@ fn scienceMain(OurModule: usize) {
     }
     settingsmenu::setFolder(&ScienceDir);
     admin::start(&ScienceDir);
+    commands::start(&ScienceDir);
     science_server::start(Running);
     cheats::start();
     science_assets::start();

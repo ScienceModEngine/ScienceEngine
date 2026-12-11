@@ -70,6 +70,39 @@ fn resumeAll(Suspended: Vec<Handle>) {
     }
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn VirtualProtect(Address: *mut std::ffi::c_void, Size: usize, NewProtect: u32, OldProtect: *mut u32) -> i32;
+    fn FlushInstructionCache(Process: Handle, Address: *const std::ffi::c_void, Size: usize) -> i32;
+    fn GetCurrentProcess() -> Handle;
+}
+
+const ReadWriteExecute: u32 = 0x40;
+
+pub unsafe fn patchMemory(Address: usize, Bytes: &[u8]) -> bool {
+    if Address == 0 || Bytes.is_empty() {
+        return false;
+    }
+    let mut Old = 0u32;
+    if unsafe { VirtualProtect(Address as *mut std::ffi::c_void, Bytes.len(), ReadWriteExecute, &mut Old) } == 0 {
+        return false;
+    }
+    let Heap = unsafe { GetProcessHeap() };
+    let HeapHeld = !Heap.is_null() && unsafe { HeapLock(Heap) } != 0;
+    let Suspended = suspendOthers();
+    unsafe { std::ptr::copy_nonoverlapping(Bytes.as_ptr(), Address as *mut u8, Bytes.len()) };
+    resumeAll(Suspended);
+    if HeapHeld {
+        unsafe { HeapUnlock(Heap) };
+    }
+    let mut Ignored = 0u32;
+    unsafe {
+        VirtualProtect(Address as *mut std::ffi::c_void, Bytes.len(), Old, &mut Ignored);
+        FlushInstructionCache(GetCurrentProcess(), Address as *const std::ffi::c_void, Bytes.len());
+    }
+    true
+}
+
 pub unsafe fn installDetour(Target: usize, Replacement: usize, Trampoline: &AtomicUsize) -> Result<(), String> {
     if Target == 0 {
         return Err("no address".into());

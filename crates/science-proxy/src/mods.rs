@@ -931,8 +931,45 @@ unsafe extern "C" fn apiObjectLink(Object: usize, What: u32) -> usize {
     match What {
         abi::ObjectLinkClass => unsafe { science_engine::classOf(Object) },
         abi::ObjectLinkOuter => unsafe { science_engine::outerOf(Object) },
+        abi::ObjectLinkSuper => unsafe { science_engine::superOf(Object) },
+        abi::ObjectLinkAlive => Object,
         _ => 0,
     }
+}
+
+unsafe extern "C" fn apiFieldList(Struct: usize, Out: *mut abi::FieldEntry, Capacity: usize) -> usize {
+    if !live(Struct) {
+        return 0;
+    }
+    let Fields = unsafe { science_engine::fieldsRaw(Struct) };
+    if !Out.is_null() {
+        for (Index, (Raw, Found)) in Fields.iter().take(Capacity).enumerate() {
+            unsafe {
+                *Out.add(Index) = abi::FieldEntry { Field: Raw.Field, Name: Raw.Name, Type: Raw.Type, Offset: Found.Offset, Size: Found.Size, Flags: Found.Flags, ArrayDim: Raw.ArrayDim, BitMask: Found.BitMask };
+            }
+        }
+    }
+    Fields.len()
+}
+
+unsafe extern "C" fn apiChildList(Struct: usize, Out: *mut usize, Capacity: usize) -> usize {
+    if !live(Struct) {
+        return 0;
+    }
+    let Children = unsafe { science_engine::childrenOf(Struct) };
+    if !Out.is_null() {
+        for (Index, Child) in Children.iter().take(Capacity).enumerate() {
+            unsafe { *Out.add(Index) = *Child };
+        }
+    }
+    Children.len()
+}
+
+unsafe extern "C" fn apiPatchMemory(Address: usize, Bytes: *const u8, Size: usize) -> bool {
+    if Bytes.is_null() || Size == 0 {
+        return false;
+    }
+    unsafe { science_engine::patchMemory(Address, std::slice::from_raw_parts(Bytes, Size)) }
 }
 
 unsafe extern "C" fn apiFindFunction(Object: usize, Name: Text) -> usize {
@@ -1619,4 +1656,7 @@ pub static ApiTable: Api = Api {
     assetBytes: apiAssetBytes,
     modList: apiModList,
     onLoaderEvent: apiOnLoaderEvent,
+    fieldList: apiFieldList,
+    childList: apiChildList,
+    patchMemory: apiPatchMemory,
 };

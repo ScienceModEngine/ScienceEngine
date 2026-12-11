@@ -41,16 +41,46 @@ While the console is open it takes the keyboard. The game does not receive keys 
 | `ban <name> [reason]` | Removes a player and keeps them out (operators). `unban <name or Steam ID>` lifts it, `bans` lists them |
 | `op <name>` | Makes a player an operator (operators). `deop <name>` takes it away, `ops` lists them |
 
+## Game commands
+
+These run on the server, for operators (see below):
+
+| Command | Does |
+| --- | --- |
+| `give <who> <item> [count]` | Puts items in players' inventories, for example `give @s abiotic:duct-tape 5` |
+| `summon <entity> [count] [x y z]` | Spawns creatures 2.5 m in front of you, or at a position. `~` means your own position on that axis: `summon abiotic:peccary 3 ~ ~ ~500` |
+| `effect give <who> <effect> [seconds]` | Gives a status effect, for its own length or for the seconds given. `effect clear <who> [effect]` takes one away, or all of them |
+| `god [who] [on\|off]` | Players take no damage. It stays on after a respawn; run it again or add `off` to stop |
+| `ids items\|entities\|effects [filter]` | Lists the ids, for example `ids items tape` |
+
+`<who>` is a player name (the start of it is enough), or `@s` (you), `@p` (the nearest player, which is you when you run it), `@a` (every player) or `@r` (a random player).
+
+### Ids
+
+Every item, creature and status effect has an id made of a namespace and a name. The game's own are in `abiotic`, named after what the game calls them: Duct Tape is `abiotic:duct-tape`, the Peccary `abiotic:peccary`. Rows a mod adds use the mod's name, the part of its identity after the first dot: the debug plate (`science.debug-plate`) adds `debug-plate:debug-bread` and `debug-plate:debug-critter`. The full identity works too (`science.debug-plate:debug-bread`), as do the game's row names (`abiotic:ducttape`). Without a namespace, a name that only one thing has is enough: `give @s duct-tape`.
+
+When two things share a name, the second gets its row name instead. `ids` shows the id of everything.
+
+### Autoexec
+
+Lines in `SCIENCE/Autoexec.txt` run in the console 10 seconds after each world loads, one command per line. Lines starting with `#` or `//` are skipped. For example:
+
+```
+# start every test world with tools
+give @s abiotic:duct-tape 10
+god on
+```
+
 ## Operators
 
-Operators may use `fly`, `noclip` and the player commands on a server. In singleplayer and in a world you host, you are always an operator. On a dedicated server, add operators with `op` (as an operator) or in `SCIENCE/Ops.txt` next to the server, one Steam ID per line:
+Operators may use `fly`, `noclip`, the game commands and the player commands on a server. In singleplayer and in a world you host, you are always an operator. On a dedicated server, add operators with `op` (as an operator) or in `SCIENCE/Ops.txt` next to the server, one Steam ID per line:
 
 ```
 # SCIENCE! operators
 76561198000000000 Alice
 ```
 
-Bans are kept in `SCIENCE/Bans.txt` the same way; banned players are removed as soon as they join. A player's Steam ID shows in `players`. `DebugCommands=true` in the server's `SCIENCE/Settings.ini` lets everyone use `fly` and `noclip`.
+Bans are kept in `SCIENCE/Bans.txt` the same way; banned players are removed as soon as they join. A player's Steam ID shows in `players`. `DebugCommands=true` in the server's `SCIENCE/Settings.ini` lets everyone use `fly`, `noclip` and the game commands.
 
 Commands typed on a joined player's console run on the server, which answers in that console.
 

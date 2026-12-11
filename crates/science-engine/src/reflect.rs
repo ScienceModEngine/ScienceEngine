@@ -18,6 +18,9 @@ pub const BoolByteMaskOffset: usize = 0x72;
 pub const StructSizeOffset: usize = 0x58;
 pub const SuperStructOffset: usize = 0x40;
 pub const InnerStructOffset: usize = 0x70;
+pub const ChildrenOffset: usize = 0x48;
+pub const ObjectFieldNextOffset: usize = 0x28;
+const ChildLimit: usize = 4096;
 const FieldLimit: usize = 1024;
 
 #[derive(Clone, Debug)]
@@ -128,4 +131,48 @@ pub fn innerStruct(Found: &Property) -> usize {
         return 0;
     }
     unsafe { read::<usize>(Found.Field + InnerStructOffset) }
+}
+
+pub struct FieldRaw {
+    pub Field: usize,
+    pub Name: u64,
+    pub Type: u64,
+    pub ArrayDim: u32,
+}
+
+pub unsafe fn fieldsRaw(Struct: usize) -> Vec<(FieldRaw, Property)> {
+    unsafe {
+        propertiesOf(Struct)
+            .into_iter()
+            .map(|Found| {
+                let FieldClass: usize = read(Found.Field + FieldClassOffset);
+                let Raw = FieldRaw {
+                    Field: Found.Field,
+                    Name: read(Found.Field + FieldNameOffset),
+                    Type: if FieldClass != 0 { read(FieldClass) } else { 0 },
+                    ArrayDim: read::<i32>(Found.Field + PropertyArrayDimOffset).max(1) as u32,
+                };
+                (Raw, Found)
+            })
+            .collect()
+    }
+}
+
+pub unsafe fn childrenOf(Struct: usize) -> Vec<usize> {
+    let mut List = Vec::new();
+    if Struct == 0 {
+        return List;
+    }
+    unsafe {
+        let mut Child: usize = read(Struct + ChildrenOffset);
+        while Child != 0 && List.len() < ChildLimit {
+            List.push(Child);
+            Child = read(Child + ObjectFieldNextOffset);
+        }
+    }
+    List
+}
+
+pub unsafe fn superOf(Struct: usize) -> usize {
+    if Struct == 0 { 0 } else { unsafe { read(Struct + SuperStructOffset) } }
 }

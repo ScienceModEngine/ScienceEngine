@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.14
+
+- `science::raw`: engine access with no wrappers for library makers: list a class's fields and functions, parent classes, whether an object is still alive, raw `ProcessEvent` calls, new objects of any class, memory reads, writes and patches (code and virtual tables), and globals. See [Engine access](engine.md#raw-access). Mod ABI 15.
+- Game commands in the console: `give`, `summon`, `effect`, `god` and `ids`, with Minecraft-style targets (`@s`, `@p`, `@a`, `@r` or a name). Everything has an id: `abiotic:duct-tape` for the game's own, the mod's name for a mod's rows (`debug-plate:debug-bread`). See [In-game console](console.md#game-commands).
+- `SCIENCE/Autoexec.txt`: console commands to run each time a world loads.
+- `skinned::attach` puts an animated model on an existing actor as one of its components, so it moves, hides and is removed with that actor (a creature's body). `skinned::on(Actor)` lists them, `Animated::setHidden` hides one. `Animated` now holds the actor and the mesh component (`Holder`, `Mesh`). See [Custom models](models.md#animated-models).
+- Fix: mod keybinds no longer fire while you type. In the SCIENCE! console, letters such as F typed into the console instead of running a keybind; in the game's own text boxes (chat, names) keybinds and key patches wait.
+- Debug plate: a Critter console calls a small creature with its own model and Idle, Watch, Run and Death animations. It watches you from a distance, runs away when you come close or hit it, falls over when it dies, shows cuts while you harvest it, and vanishes when it is gibbed. Its code (`mods/debug-plate/src/critter.rs`) is a worked example of a custom creature.
+- Debug plate: joins the address in `SCIENCE/game-test-join.txt` once from the main menu, then deletes the file.
+- The shader test mod starts hidden; F6 shows its panels.
+
 ## 0.1.13
 
 - `science::modifiers`: changes to a player that can be taken back one by one. The first is `Modifier::InventorySlots`, extra backpack slots on top of what the backpack gives. See [Players](players.md#modifiers).

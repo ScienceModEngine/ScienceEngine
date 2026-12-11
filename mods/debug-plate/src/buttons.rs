@@ -6,7 +6,7 @@ use science::player::Player;
 use science::world::Transform;
 use science::{Mod, net};
 
-use crate::{PlateTop, animated, armor, at, bot, cube, goods, joke, knife, network, robot, shaders, tour};
+use crate::{PlateTop, animated, armor, at, bot, critter, cube, goods, joke, knife, network, robot, shaders, tour};
 
 const ConsoleModel: &str = "models/console.obj";
 const Spacing: f64 = 190.0;
@@ -32,6 +32,7 @@ pub enum Test {
     Idea,
     Bot,
     Effects,
+    Critter,
 }
 
 struct Button {
@@ -41,7 +42,7 @@ struct Button {
     Detail: &'static str,
 }
 
-const Buttons: [Button; 14] = [
+const Buttons: [Button; 15] = [
     Button { Test: Test::Knife, Row: "science_debug_button_knife", Label: "Cube knife", Detail: "Gives you the Debug Cube Knife, a custom OBJ model that harvests like a knife." },
     Button { Test: Test::Hammer, Row: "science_debug_button_hammer", Label: "Debug hammer", Detail: "Gives you the Debug Hammer." },
     Button { Test: Test::Cube, Row: "science_debug_button_cube", Label: "Breakable cube", Detail: "Puts a fresh breakable cube on the plate. It cracks as it takes damage." },
@@ -55,6 +56,7 @@ const Buttons: [Button; 14] = [
     Button { Test: Test::Effects, Row: "science_debug_button_effects", Label: "Item effects", Detail: "Lays out bread, a spring snack, a feather, a lucky rock, a speed pipe, moon boots and face paint, and gives you three loaves." },
     Button { Test: Test::Bot, Row: "science_debug_button_bot", Label: "Fake player", Detail: "A server-run player wearing the debug gear and holding the cube knife, walking on the plate. Press again to remove it." },
     Button { Test: Test::Idea, Row: "science_debug_button_idea", Label: "Idea test", Detail: "Gives you the Debug Charm idea. Open crafting to invent it: scrap metal, duct tape and a knife, with a bandage, a pipe and a headlamp to try." },
+    Button { Test: Test::Critter, Row: "science_debug_button_critter", Label: "Critter", Detail: "A small creature with its own model and animations. It runs away when you get close. Press up to four times for more critters, a fifth time to clear them." },
     Button { Test: Test::Animated, Row: "science_debug_button_animated", Label: "Animated cube", Detail: "A cube with its own skeleton and animations from a glTF file. Press again to change clip, again to remove it." },
 ];
 
@@ -141,6 +143,10 @@ fn onEveryScreen(Name: &str) {
     }
 }
 
+pub fn tell(Presser: Player, Text: &str) {
+    showOn(Presser, &format!("notice:{Text}"));
+}
+
 pub fn press(Which: Test, Presser: Player) {
     science::info(&format!("debug plate: {} pressed {:?}", Presser.name(), Which));
     if let Some(Found) = Buttons.iter().find(|Found| Found.Test == Which) {
@@ -159,6 +165,7 @@ pub fn press(Which: Test, Presser: Player) {
         Test::Idea => armor::giveIdea(Presser),
         Test::Bot => bot::toggle(Presser),
         Test::Effects => goods::layOut(Presser),
+        Test::Critter => critter::press(Presser),
     }
 }
 

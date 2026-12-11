@@ -320,11 +320,16 @@ fn mouseKey(Message: u32, WParam: usize) -> Option<(Key, bool)> {
 fn pressed(Window: usize, Message: u32, WParam: usize, LParam: isize, Pressed: Key, Repeat: bool) -> Option<isize> {
     setDown(Pressed, true);
     SwallowChars.store(false, Ordering::Relaxed);
-    if !Repeat && fireKeybinds(Pressed) {
+    let Capturing = capture();
+    let Typing = Capturing.is_none() && crate::typing::textFocused();
+    if Typing {
+        return None;
+    }
+    if !Repeat && fireKeybinds(Pressed, Capturing.is_some()) {
         SwallowChars.store(true, Ordering::Relaxed);
         return Some(0);
     }
-    if let Some(Handler) = capture() {
+    if let Some(Handler) = Capturing {
         let (Ctrl, Shift, Alt) = modifiers();
         Handler(&Captured::Key { Key: Pressed, Repeat, Ctrl, Shift, Alt });
         return Some(0);
@@ -340,7 +345,7 @@ fn released(Window: usize, Message: u32, WParam: usize, LParam: isize, Released:
     if inputLogging() {
         writeLog(&format!("key {} released", Released.name()));
     }
-    if capture().is_some() {
+    if capture().is_some() || crate::typing::textFocused() {
         return None;
     }
     dispatch(Window, Message, WParam, LParam, Released, KeyState::Released)
@@ -378,7 +383,7 @@ fn handle(Window: usize, Message: u32, WParam: usize, LParam: isize) -> Option<i
                 return Some(0);
             }
             let Scrolled = if Delta > 0 { Key::MouseScrollUp } else { Key::MouseScrollDown };
-            if fireKeybinds(Scrolled) {
+            if fireKeybinds(Scrolled, false) {
                 return Some(0);
             }
             dispatch(Window, Message, WParam, LParam, Scrolled, KeyState::Pressed)

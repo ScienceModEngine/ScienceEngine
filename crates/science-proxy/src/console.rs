@@ -35,6 +35,12 @@ const HelpLines: &[&str] = &[
     "kick <name> [reason]      remove a player (operators)",
     "ban <name> [reason]       remove a player and keep them out (operators)",
     "op <name> | deop <name>   give or take operator rights (operators)",
+    "give <who> <item> [count] give items, for example: give @s abiotic:duct-tape 5 (operators)",
+    "summon <entity> [n] [xyz] spawn creatures in front of you or at x y z (~ = your position)",
+    "effect give <who> <effect> [seconds] | effect clear <who> [effect]",
+    "god [who] [on|off]        no damage; again to stop",
+    "ids items|entities|effects [filter]   list the ids, for example: ids items tape",
+    "who: @s you, @p nearest, @a everyone, @r random, or a player name",
 ];
 
 pub fn run(Text: &str) {

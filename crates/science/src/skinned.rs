@@ -308,6 +308,7 @@ struct Live {
     Holder: Actor,
     Path: String,
     Mesh: Object,
+    Owned: bool,
     Model: Arc<SkinnedModel>,
     Clip: Option<usize>,
     Looping: bool,
@@ -321,7 +322,10 @@ static Ticking: AtomicBool = AtomicBool::new(false);
 static TickQueued: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Animated(pub Actor);
+pub struct Animated {
+    pub Holder: Actor,
+    pub Mesh: Object,
+}
 
 fn upload(Mesh: Object, Positions: &[[f64; 3]], Normals: &[[f64; 3]], Model: &SkinnedModel, Create: bool) -> bool {
     Mesh.call(if Create { "CreateMeshSection" } else { "UpdateMeshSection" }, |Arguments| {
@@ -364,7 +368,7 @@ fn upload(Mesh: Object, Positions: &[[f64; 3]], Normals: &[[f64; 3]], Model: &Sk
 fn tick() {
     let Work: Vec<(Object, Arc<SkinnedModel>, Option<(usize, f32)>, f32)> = {
         let Ok(mut List) = Lives.lock() else { return };
-        List.retain(|Found| Object::find(&Found.Path) == Some(Found.Holder.object()));
+        List.retain(|Found| Object::find(&Found.Path) == Some(Found.Holder.object()) && Found.Mesh.outer() == Some(Found.Holder.object()));
         if List.is_empty() {
             Ticking.store(false, Ordering::Release);
         }
@@ -404,21 +408,47 @@ fn startTicking() {
     });
 }
 
-pub fn spawn(Path: &str, Place: Transform, Material: Option<Object>) -> Option<Animated> {
+fn build(Holder: Actor, Path: &str, Material: Option<Object>, Relative: Transform, Owned: bool) -> Option<Animated> {
     let Model = load(Path)?;
-    let Holder = world::spawn(HolderClass, Place)?;
     let Class = Object::find(MeshClass).or_else(|| Object::load("/Script/CoreUObject.Class", MeshClass))?;
     let Mesh = Holder
         .object()
         .call("AddComponentByClass", |Arguments| {
             Arguments.setObject("Class", Class);
             Arguments.setBool("bManualAttachment", false);
-            if let Some(mut Relative) = Arguments.value("RelativeTransform") {
-                crate::bodies::Pose::Identity.write(&mut Relative);
+            if let Some(mut Target) = Arguments.value("RelativeTransform") {
+                Relative.write(&mut Target);
             }
             Arguments.setBool("bDeferredFinish", false);
         })?
         .getObject("ReturnValue")?;
+    let Scale = 1.0f32;
+    let Joints = pose(&Model, None);
+    let (Positions, Normals) = skin(&Model, &Joints, Scale);
+    if !upload(Mesh, &Positions, &Normals, &Model, true) {
+        crate::warn(&format!("skinned: {Path} could not be built as a mesh"));
+        if Owned {
+            Holder.destroy();
+        } else {
+            Mesh.call("K2_DestroyComponent", |Arguments| {
+                Arguments.setObject("Object", Mesh);
+            });
+        }
+        return None;
+    }
+    if let Some(Look) = Material {
+        world::setMaterial(Mesh, 0, Look);
+    }
+    if let Ok(mut List) = Lives.lock() {
+        List.push(Live { Holder, Path: Holder.object().path(), Mesh, Owned, Model, Clip: None, Looping: true, Speed: 1.0, Started: Instant::now(), Scale });
+    }
+    startTicking();
+    Some(Animated { Holder, Mesh })
+}
+
+pub fn spawn(Path: &str, Place: Transform, Material: Option<Object>) -> Option<Animated> {
+    let Holder = world::spawn(HolderClass, Place)?;
+    let Made = build(Holder, Path, Material, Transform::at([0.0; 3]), true)?;
     Holder.object().call("K2_SetActorTransform", |Arguments| {
         if let Some(mut Target) = Arguments.value("NewTransform") {
             Place.write(&mut Target);
@@ -426,32 +456,34 @@ pub fn spawn(Path: &str, Place: Transform, Material: Option<Object>) -> Option<A
         Arguments.setBool("bSweep", false);
         Arguments.setBool("bTeleport", true);
     });
-    let Scale = 1.0f32;
-    let Joints = pose(&Model, None);
-    let (Positions, Normals) = skin(&Model, &Joints, Scale);
-    if !upload(Mesh, &Positions, &Normals, &Model, true) {
-        crate::warn(&format!("skinned: {Path} could not be built as a mesh"));
-        Holder.destroy();
-        return None;
-    }
-    if let Some(Look) = Material {
-        world::setMaterial(Mesh, 0, Look);
-    }
-    if let Ok(mut List) = Lives.lock() {
-        List.push(Live { Holder, Path: Holder.object().path(), Mesh, Model, Clip: None, Looping: true, Speed: 1.0, Started: Instant::now(), Scale });
-    }
-    startTicking();
-    Some(Animated(Holder))
+    Some(Made)
+}
+
+pub fn attach(Owner: Actor, Path: &str, Material: Option<Object>, Placement: Transform) -> Option<Animated> {
+    build(Owner, Path, Material, Placement, false)
+}
+
+pub fn on(Owner: Actor) -> Vec<Animated> {
+    Lives.lock().map(|List| List.iter().filter(|Found| Found.Holder == Owner).map(|Found| Animated { Holder: Found.Holder, Mesh: Found.Mesh }).collect()).unwrap_or_default()
 }
 
 impl Animated {
     pub fn actor(self) -> Actor {
-        self.0
+        self.Holder
+    }
+
+    pub fn setHidden(self, Hidden: bool) -> bool {
+        self.Mesh
+            .call("SetHiddenInGame", |Arguments| {
+                Arguments.setBool("NewHidden", Hidden);
+                Arguments.setBool("bPropagateToChildren", true);
+            })
+            .is_some()
     }
 
     pub fn play(self, Clip: &str, Looping: bool, Speed: f32) -> bool {
         let Ok(mut List) = Lives.lock() else { return false };
-        let Some(Found) = List.iter_mut().find(|Found| Found.Holder == self.0) else { return false };
+        let Some(Found) = List.iter_mut().find(|Found| Found.Mesh == self.Mesh) else { return false };
         let Some(Index) = Found.Model.Clips.iter().position(|Item| Item.Name.eq_ignore_ascii_case(Clip)) else {
             crate::warn(&format!("skinned: no clip {Clip}; the model has {:?}", Found.Model.clips()));
             return false;
@@ -466,7 +498,7 @@ impl Animated {
     pub fn stop(self) -> bool {
         let Rested = {
             let Ok(mut List) = Lives.lock() else { return false };
-            let Some(Found) = List.iter_mut().find(|Found| Found.Holder == self.0) else { return false };
+            let Some(Found) = List.iter_mut().find(|Found| Found.Mesh == self.Mesh) else { return false };
             Found.Clip = None;
             (Found.Mesh, Found.Model.clone(), Found.Scale)
         };
@@ -478,25 +510,34 @@ impl Animated {
 
     pub fn setScale(self, Scale: f32) -> bool {
         let Ok(mut List) = Lives.lock() else { return false };
-        let Some(Found) = List.iter_mut().find(|Found| Found.Holder == self.0) else { return false };
+        let Some(Found) = List.iter_mut().find(|Found| Found.Mesh == self.Mesh) else { return false };
         Found.Scale = Scale;
         true
     }
 
     pub fn playing(self) -> Option<String> {
         let List = Lives.lock().ok()?;
-        let Found = List.iter().find(|Found| Found.Holder == self.0)?;
+        let Found = List.iter().find(|Found| Found.Mesh == self.Mesh)?;
         Found.Clip.and_then(|Index| Found.Model.Clips.get(Index)).map(|Item| Item.Name.clone())
     }
 
     pub fn mesh(self) -> Option<Object> {
-        Lives.lock().ok()?.iter().find(|Found| Found.Holder == self.0).map(|Found| Found.Mesh)
+        Some(self.Mesh)
     }
 
     pub fn destroy(self) -> bool {
-        if let Ok(mut List) = Lives.lock() {
-            List.retain(|Found| Found.Holder != self.0);
+        let Owned = Lives.lock().ok().and_then(|mut List| {
+            let Index = List.iter().position(|Found| Found.Mesh == self.Mesh)?;
+            Some(List.remove(Index).Owned)
+        });
+        match Owned {
+            Some(false) => self
+                .Mesh
+                .call("K2_DestroyComponent", |Arguments| {
+                    Arguments.setObject("Object", self.Mesh);
+                })
+                .is_some(),
+            _ => self.Holder.destroy(),
         }
-        self.0.destroy()
     }
 }

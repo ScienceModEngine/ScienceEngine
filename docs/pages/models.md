@@ -84,8 +84,11 @@ Blob.play("Wobble", true, 1.0);
 | Call | Does |
 | --- | --- |
 | `skinned::spawn(Path, Transform, Material)` | the model in the world, on this machine, in its rest pose |
+| `skinned::attach(Actor, Path, Material, Transform)` | the model as a component of an existing actor, placed relative to its root: it moves, hides and goes away with that actor. Use it for a creature's body |
+| `skinned::on(Actor)` | the animated models on an actor |
 | `play(Clip, Loop, Speed)`, `stop()`, `playing()` | plays one of the file's clips by name, stops in the rest pose, the clip playing |
-| `setScale(Scale)`, `mesh()`, `actor()`, `destroy()` | size, the mesh component (for materials), the actor, removing it |
+| `play(Clip, false, Speed)` | plays once and holds the last frame (a death pose) |
+| `setScale(Scale)`, `setHidden(Hidden)`, `mesh()`, `actor()`, `destroy()` | size, hiding, the mesh component (for materials), the actor it is on, removing it (an attached model removes only its component) |
 | `skinned::load(Path)` | the model's data: `clips()`, `bones()`, `clipLength(Clip)` |
 
 What is read from the file: the first mesh with a skin (all its triangle primitives), positions, normals, the first UV set, up to four joints and weights per vertex, the skeleton with its rest pose and inverse bind matrices, and every animation's translation, rotation and scale tracks (linear and step; cubic spline uses its key values). Materials and textures in the file are ignored; give a material in code. glTF is Y up in metres; models arrive Z up in centimetres, with the model's front (+Z in glTF) along the actor's +X.
@@ -93,6 +96,27 @@ What is read from the file: the first mesh with a skin (all its triangle primiti
 The mesh is skinned on the processor about 60 times a second, which suits props and creatures of a few thousand vertices. It is shown on each machine separately: spawn it on every machine that should see it (for example from a [network](network.md) message), and start clips there.
 
 The debug plate's "Animated cube" console shows `models/wobble.gltf`: a column on a three-bone spine with its own Wobble and Spin clips.
+
+### A creature with its own body
+
+A creature made with `science::entities` can wear an animated model instead of the game's mesh: on every machine, in its `onSpawn`, attach the model to the creature, hide the game's mesh, and pick a clip from what the creature is doing. The debug plate's Critter (`mods/debug-plate/src/critter.rs`) does this:
+
+```
+let Body = skinned::attach(Who.actor(), "models/critter.gltf", Material, Transform::at([0.0, 0.0, -HalfHeight]))?;
+bodies::hideSkin(Who.object(), true);
+Body.play("Idle", true, 1.0);
+```
+
+It plays Run while it moves, Watch when a player is near, and Death once when it dies (`*:LocalPerformDeathSequence` runs on every machine), and it hides its body as soon as the corpse is harvested (`*:OnRep_IsGibbed`). The model goes away with the creature.
+
+Some tips from building it:
+
+- Let the engine turn the creature: `bOrientRotationToMovement` while it runs, a focal point on its controller (`K2_SetFocalPoint`) with `bUseControllerDesiredRotation` while it watches. Setting the rotation yourself a few times a second looks shaky.
+- Movement input (`AddMovementInput`) lasts one frame. Steer often (the critter steers every 10 ms) and turn braking off while it runs (`BrakingDecelerationWalking` and `BrakingFrictionFactor` 0), or it slows down on every frame without input.
+- `SetAnimRootMotionTranslationScale(0)` stops the hidden body's hit reactions from shoving the creature.
+- The game marks harvesting with the `CutDamage` parameter on the creature's own materials (0 to 1). The critter reads it and switches its own texture to one with more cuts at 0.15, 0.45 and 0.75.
+
+Its fleeing runs on the server and works where there is no navigation mesh.
 
 ## Painting on bodies
 

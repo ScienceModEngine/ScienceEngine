@@ -13,6 +13,7 @@ mod game;
 pub mod nav;
 pub mod net;
 pub mod npcs;
+pub mod raw;
 pub mod render;
 pub mod table;
 pub mod player;

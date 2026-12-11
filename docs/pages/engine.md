@@ -115,3 +115,33 @@ unsafe { engine::hook(Target, replacement as *const () as usize, &Original) };
 | `engine::makeName(Text)`, `engine::nameText(Name)` | `FName` from and to text |
 | `engine::property(Struct, Name)`, `engine::structSize(Struct)` | Reflection on any struct, class or function |
 | `engine::readString(Address)` | Text of an `FString` at an address |
+
+## Raw access
+
+`science::raw` is the engine with no wrappers, for building your own libraries or reaching something SCIENCE! has no call for. It works on plain addresses and reflection data; nothing checks what you do with them.
+
+| Call | Does |
+| --- | --- |
+| `raw::fields(Struct)`, `raw::allFields(Struct)` | the properties of a class or struct (`allFields` adds its parents): `Name`, `Type` (`IntProperty`, `StructProperty`...), `Offset`, `Size`, `ArrayDim`, `Flags`, `BitMask` (bools) and `Pointer` (the `FProperty`) |
+| `raw::functions(Class)`, `raw::allFunctions(Class)` | the class's `UFunction`s, with or without its parents'. `raw::children(Struct)` lists every child field object |
+| `raw::superOf(Struct)` | the parent class or struct |
+| `raw::isAlive(Object)` | whether a pointer is still a live object (not freed by the garbage collector) |
+| `raw::call(Object, Function, Params)` | `ProcessEvent` with a parameter block you built yourself (`engine::structSize(Function)` bytes) |
+| `raw::create(Class, Outer)` | a new object of any class, in the transient package when `Outer` is `None` |
+| `raw::read::<T>(Address)`, `raw::write(Address, Value)` | plain memory |
+| `raw::patch(Address, Bytes)` | writes over protected memory, such as code or a virtual table, with the other threads paused |
+| `raw::vtable(Object)`, `raw::virtualAt(Object, Slot)` | an object's virtual table and the function in one slot |
+| `raw::replaceVirtual(Object, Slot, Replacement)` | points one virtual table slot at your function and returns the old one. The table is shared, so this changes every object of that class |
+| `raw::global(Symbol)` | the value stored in a global, such as `raw::global("GEngine")` |
+| `raw::symbol`, `native`, `hook`, `imageBase`, `makeName`, `nameText`, `structSize`, `readString`, `runOnGameThread`, `isGameThread` | the same calls as above, gathered in one place |
+
+```
+use science::{engine::Object, raw};
+
+let Actor = Object::find("/Script/Engine.Actor").unwrap();
+for Field in raw::allFields(Actor) {
+    science::info(&format!("{} {} at {:#x}", Field.Type, Field.Name, Field.Offset));
+}
+```
+
+Everything that reads memory is `unsafe`. Call engine functions from the game thread (`runOnGameThread`). Offsets and virtual slots change between game builds; look them up at run time (`fields`, `symbol`) rather than writing numbers into your mod. These calls need SCIENCE! 0.1.14 (mod ABI 15).

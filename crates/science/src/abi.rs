@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-pub const AbiVersion: u32 = 14;
+pub const AbiVersion: u32 = 15;
 pub const MinimumAbi: u32 = 2;
 
 pub type ModHandle = usize;
@@ -135,6 +135,8 @@ pub const ObjectName: u32 = 0;
 pub const ObjectClassName: u32 = 1;
 pub const ObjectLinkClass: u32 = 0;
 pub const ObjectLinkOuter: u32 = 1;
+pub const ObjectLinkSuper: u32 = 2;
+pub const ObjectLinkAlive: u32 = 3;
 
 pub const PageAudio: u32 = 0;
 pub const PageGameplay: u32 = 1;
@@ -167,6 +169,25 @@ impl Text {
             return String::new();
         }
         String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(self.Data, self.Length) }).into_owned()
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FieldEntry {
+    pub Field: usize,
+    pub Name: u64,
+    pub Type: u64,
+    pub Offset: usize,
+    pub Size: usize,
+    pub Flags: u64,
+    pub ArrayDim: u32,
+    pub BitMask: u8,
+}
+
+impl FieldEntry {
+    pub const fn empty() -> FieldEntry {
+        FieldEntry { Field: 0, Name: 0, Type: 0, Offset: 0, Size: 0, Flags: 0, ArrayDim: 0, BitMask: 0 }
     }
 }
 
@@ -331,4 +352,7 @@ pub struct Api {
     pub assetBytes: unsafe extern "C" fn(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize,
     pub modList: unsafe extern "C" fn(Out: *mut u8, Capacity: usize) -> usize,
     pub onLoaderEvent: unsafe extern "C" fn(Mod: ModHandle, Kind: u32, Run: Trigger, UserData: *mut c_void) -> bool,
+    pub fieldList: unsafe extern "C" fn(Struct: usize, Out: *mut FieldEntry, Capacity: usize) -> usize,
+    pub childList: unsafe extern "C" fn(Struct: usize, Out: *mut usize, Capacity: usize) -> usize,
+    pub patchMemory: unsafe extern "C" fn(Address: usize, Bytes: *const u8, Size: usize) -> bool,
 }

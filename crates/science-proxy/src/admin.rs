@@ -106,10 +106,14 @@ pub fn handle(From: Option<u64>, Line: &str) -> Vec<String> {
     let Trimmed = Line.trim();
     let (Command, Rest) = Trimmed.split_once(' ').map(|(Command, Rest)| (Command, Rest.trim())).unwrap_or((Trimmed, ""));
     let Command = Command.to_ascii_lowercase();
+    let Game = crate::commands::isGameCommand(&Command);
     if let Some(Asker) = From
-        && !isOp(Asker)
+        && !(isOp(Asker) || (Game && crate::settings::enabled("DebugCommands")))
     {
         return vec![format!("{Command}: you are not an operator on this server")];
+    }
+    if Game {
+        return crate::commands::handle(From, &Command, Rest);
     }
     let By = From.map(science_server::clientName).unwrap_or_else(|| "the host".to_string());
     match Command.as_str() {
@@ -173,7 +177,7 @@ pub fn handle(From: Option<u64>, Line: &str) -> Vec<String> {
 }
 
 pub fn isAdminCommand(Command: &str) -> bool {
-    matches!(Command, "players" | "ops" | "bans" | "op" | "deop" | "kick" | "ban" | "unban")
+    matches!(Command, "players" | "ops" | "bans" | "op" | "deop" | "kick" | "ban" | "unban") || crate::commands::isGameCommand(Command)
 }
 
 pub fn run(Line: &str) {

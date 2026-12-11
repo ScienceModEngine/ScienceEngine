@@ -4,6 +4,7 @@ mod animated;
 mod armor;
 mod bot;
 mod buttons;
+mod critter;
 mod cube;
 mod goods;
 mod joke;
@@ -218,12 +219,19 @@ fn autoRun(Target: Client) {
 
 fn start(Science: &Mod) -> Result<(), String> {
     Science.onTables(setup);
+    Science.onTitleScreen(rawProbe);
+    Science.onMapLoad(|Map| {
+        if net::mode() == NetMode::Standalone && Map == "MainMenu" {
+            joinOnce();
+        }
+    });
     knife::start(Science);
     cube::start(Science);
     joke::start(Science);
     armor::start(Science);
     goods::start();
     robot::start(Science);
+    critter::start(Science);
     network::start(Science);
     buttons::start(Science);
     science::character::skipCreationWhen(Science, enabled);
@@ -339,4 +347,43 @@ fn start(Science: &Mod) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+fn rawProbe() {
+    let Some(ActorClass) = science::engine::Object::find("/Script/Engine.Actor") else {
+        science::warn("debug plate raw probe: no Actor class");
+        return;
+    };
+    let Own = science::raw::fields(ActorClass);
+    let All = science::raw::allFields(ActorClass);
+    let Functions = science::raw::allFunctions(ActorClass);
+    let Parent = science::raw::superOf(ActorClass).map(|Found| Found.name());
+    let Table = unsafe { science::raw::vtable(ActorClass) };
+    let Engine = unsafe { science::raw::global("GEngine") };
+    let Sample: Vec<String> = Own.iter().take(4).map(|Found| format!("{} {} @{:#x}", Found.Type, Found.Name, Found.Offset)).collect();
+    science::info(&format!(
+        "debug plate raw probe: Actor has {} own field(s) ({} with parents), {} function(s), parent {Parent:?}, alive {}, vtable {}, GEngine {}; {Sample:?}",
+        Own.len(),
+        All.len(),
+        Functions.len(),
+        science::raw::isAlive(ActorClass),
+        Table != 0,
+        Engine.is_some()
+    ));
+}
+
+static JoinTried: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn joinOnce() {
+    let Some(File) = std::env::current_exe().ok().and_then(|Exe| Some(Exe.parent()?.join("SCIENCE").join("game-test-join.txt"))) else { return };
+    let Ok(Text) = std::fs::read_to_string(&File) else { return };
+    let _ = std::fs::remove_file(&File);
+    let Address = Text.trim().to_string();
+    if Address.is_empty() || JoinTried.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    science::info(&format!("debug plate: joining {Address} (from game-test-join.txt, now removed)"));
+    science::engine::runLater(Duration::from_secs(2), move || {
+        science::engine::consoleCommand(&format!("open {Address}"));
+    });
 }
