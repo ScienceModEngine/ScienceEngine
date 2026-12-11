@@ -9,5 +9,5 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-science = { path = "../../crates/science" }
+science = { path = "../../crates/science", package = "ScienceEngine" }
 util-test-api = { path = "../util-test-api" }

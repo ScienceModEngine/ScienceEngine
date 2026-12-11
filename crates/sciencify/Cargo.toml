@@ -3,6 +3,12 @@ name = "sciencify"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Build tool for SCIENCE! mods for Abiotic Factor: new projects, builds, asset bundles, .scimod packages and library type files"
+repository = "https://github.com/ScienceModEngine/ScienceEngine"
+documentation = "https://sciencemodengine.github.io/ScienceEngine/#/sciencify"
+readme = "README.md"
+keywords = ["abiotic-factor", "modding", "mod-loader", "build-tool", "gamedev"]
+categories = ["development-tools::build-utils", "game-development"]
 
 [[bin]]
 name = "sciencify"

@@ -6,4 +6,4 @@ license.workspace = true
 publish = false
 
 [dependencies]
-science = { path = "../../crates/science" }
+science = { path = "../../crates/science", package = "ScienceEngine" }

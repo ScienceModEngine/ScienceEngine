@@ -4,9 +4,13 @@ Sciencify is the build tool for SCIENCE! mods. It creates mod projects, builds t
 
 ## Install Sciencify
 
-Open the [installer](install.md#the-installer), go to the Tools tab and press **Install**, or run `science-installer sciencify`. It downloads Sciencify from the newest release into `~/.cargo/bin` (where Rust puts its own tools), and the Tools tab checks the rest of the setup.
+With Rust installed:
 
-From the SCIENCE! source folder it can also be built: `cargo install --path crates/sciencify`.
+```
+cargo install sciencify
+```
+
+Or open the [installer](install.md#the-installer), go to the Tools tab and press **Install** (or run `science-installer sciencify`): it downloads Sciencify from the newest release into `~/.cargo/bin`, where Rust puts its own tools, and the Tools tab checks the rest of the setup. From the SCIENCE! source folder it can also be built with `cargo install --path crates/sciencify`.
 
 Mods are Rust, so [Rust](https://rustup.rs) is needed. On Linux the MinGW cross linker (`x86_64-w64-mingw32-gcc`) and the `x86_64-pc-windows-gnu` Rust target are needed too, to build mods for the game.
 
@@ -53,7 +57,7 @@ depends = ["someone.utils >= 0.1"]
 
 Every mod needs its `Science.toml`: it is how the installer and the game tell mods apart. The copy Sciencify puts in `dist/` and in the package also gets `version` (from `Cargo.toml`) and `depends` (from `Depends` in `scienceMod!`, when `Science.toml` does not list them itself). The installer reads `depends` to warn about missing mods before installing; `sciencify check` warns when the code depends on a mod the list leaves out.
 
-`sciencify new` points the project at the SCIENCE! SDK on GitHub, at the tag of its own version (`science = { git = "https://github.com/ScienceModEngine/ScienceEngine", tag = "v0.1.10" }`). Pass `--sdk <path>` to use a local copy.
+`sciencify new` adds the SDK from crates.io at its own version (`ScienceEngine = "0.1.10"`; the crate is `science` in code). Pass `--sdk <path>` to use a local copy of `crates/science` instead.
 
 ## Library type files
 

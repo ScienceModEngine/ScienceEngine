@@ -8,6 +8,6 @@ build = "build.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-science = { path = "../../crates/science" }
+science = { path = "../../crates/science", package = "ScienceEngine" }
 
 [workspace]

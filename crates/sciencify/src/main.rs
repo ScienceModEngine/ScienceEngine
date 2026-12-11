@@ -180,13 +180,13 @@ fn create(Chosen: &Options) -> Result<(), String> {
     Ok(())
 }
 
-const SdkRepository: &str = "https://github.com/ScienceModEngine/ScienceEngine";
+const SdkPackage: &str = "ScienceEngine";
 
 fn sdkDependency(Given: Option<String>) -> String {
     let Local = Given.map(PathBuf::from).or_else(|| Some(defaultSdk()).filter(|Found| Found.join("Cargo.toml").is_file()));
     match Local {
-        Some(Found) => format!("science = {{ path = \"{}\" }}", Found.to_string_lossy().replace('\\', "/")),
-        None => format!("science = {{ git = \"{SdkRepository}\", tag = \"v{}\" }}", env!("CARGO_PKG_VERSION")),
+        Some(Found) => format!("science = {{ path = \"{}\", package = \"{SdkPackage}\" }}", Found.to_string_lossy().replace('\\', "/")),
+        None => format!("{SdkPackage} = \"{}\"", env!("CARGO_PKG_VERSION")),
     }
 }
 

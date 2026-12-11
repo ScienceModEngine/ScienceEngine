@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "ScienceEngine"
+version = "0.1.10"
+
+[[package]]
 name = "accesskit"
 version = "0.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -470,7 +474,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 name = "debug-plate"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
 ]
 
 [[package]]
@@ -899,7 +903,7 @@ dependencies = [
 name = "game-test"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
 ]
 
 [[package]]
@@ -1599,7 +1603,7 @@ dependencies = [
 name = "net-test"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
 ]
 
 [[package]]
@@ -2386,10 +2390,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "science"
-version = "0.1.10"
-
-[[package]]
 name = "science-assets"
 version = "0.1.10"
 dependencies = [
@@ -2430,7 +2430,7 @@ dependencies = [
 name = "science-key"
 version = "0.1.10"
 dependencies = [
- "science",
+ "ScienceEngine",
  "science-datatype",
  "science-engine",
  "science-log",
@@ -2448,7 +2448,7 @@ version = "0.1.10"
 name = "science-proxy"
 version = "0.1.10"
 dependencies = [
- "science",
+ "ScienceEngine",
  "science-assets",
  "science-datatype",
  "science-engine",
@@ -2464,7 +2464,7 @@ dependencies = [
 name = "science-server"
 version = "0.1.10"
 dependencies = [
- "science",
+ "ScienceEngine",
  "science-datatype",
  "science-engine",
  "science-log",
@@ -2483,8 +2483,8 @@ dependencies = [
 name = "science-ui"
 version = "0.1.10"
 dependencies = [
+ "ScienceEngine",
  "miniz_oxide 0.8.9",
- "science",
  "science-engine",
  "science-key",
  "science-log",
@@ -2844,7 +2844,7 @@ dependencies = [
 name = "title-test"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
  "util-test-api",
 ]
 
@@ -3041,7 +3041,7 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 name = "util-test"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
  "util-test-api",
 ]
 
@@ -3049,7 +3049,7 @@ dependencies = [
 name = "util-test-api"
 version = "0.1.0"
 dependencies = [
- "science",
+ "ScienceEngine",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@ name = "dwmapi"
 crate-type = ["cdylib"]
 
 [dependencies]
-science = { path = "../science" }
+science = { path = "../science", package = "ScienceEngine" }
 science-log = { path = "../science-log" }
 science-engine = { path = "../science-engine" }
 science-datatype = { path = "../science-datatype" }

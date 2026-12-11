@@ -7,6 +7,7 @@
 - Sciencify: `sciencify api` writes the type file and crate other mods use to call a library (from `src/api.rs`); `sciencify version`; new projects use the SDK from GitHub at the matching tag.
 - Camera (`science::camera`): take the player's view for cutscenes or a frozen shot, keyframed paths, look at, glide, fades, hiding the HUD and locking movement and looking, and giving the view back. The debug plate's F10 key shows a short tour.
 - The SCIENCE! icon.
+- The SDK is on crates.io as `ScienceEngine` (the crate is still `science` in code), and Sciencify as `sciencify` (`cargo install sciencify`). New projects use the SDK from crates.io.
 - Docs: how to run SCIENCE! with Epic Games launchers (Epic launcher, Heroic, Lutris, Legendary) and their launch settings.
 - Data tables (`science::table`): read, add, replace and remove rows of any game table; struct values, arrays and row handles by field name. Changes are undone when a mod fails.
 - Players (`science::player`): give and take items, inventory, stats, limb health, money, skill XP, speed and jump multipliers, teleport, local hiding, invincibility, recipe unlocks and research.

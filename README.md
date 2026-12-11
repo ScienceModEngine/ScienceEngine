@@ -41,7 +41,7 @@ Open the installer's **Mods** tab and drop a mod on the window: `.scimod` packag
 
 ## Make a mod
 
-Install Sciencify from the installer's **Tools** tab, which also checks that Rust and the rest of the setup are ready. Then:
+Install Sciencify with `cargo install sciencify`, or from the installer's **Tools** tab, which also checks that Rust and the rest of the setup are ready. Mods use the SDK from crates.io, [`ScienceEngine`](https://crates.io/crates/ScienceEngine) (`use science::...` in code). Then:
 
 ```
 sciencify new my-mod --identity yourname.my-mod

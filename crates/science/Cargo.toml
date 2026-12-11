@@ -1,5 +1,14 @@
 [package]
-name = "science"
+name = "ScienceEngine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "The mod SDK for SCIENCE!, a mod loader for Abiotic Factor"
+repository = "https://github.com/ScienceModEngine/ScienceEngine"
+documentation = "https://sciencemodengine.github.io/ScienceEngine/"
+readme = "README.md"
+keywords = ["abiotic-factor", "modding", "mod-loader", "unreal-engine", "gamedev"]
+categories = ["game-development", "api-bindings"]
+
+[lib]
+name = "science"
