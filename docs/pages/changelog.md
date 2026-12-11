@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+- Sciencify sets up a new mod completely: `sciencify new` downloads the SDK and installs SCIENCE! in the game when it is missing, `sciencify install` does the same before copying the mod, and `sciencify setup` installs or updates SCIENCE! by itself (`--server`, `--game`, `--force`). On Linux it names the Proton launch option and any missing Rust setup.
+- New projects ask for `ScienceEngine = "0.1"`, so they get the newest compatible SDK.
+- Everything is released together at 0.1.11: the loader, the installer, Sciencify and the SDK on crates.io. A server and its players need the same version; update both with the installer.
+
 ## 0.1.10
 
 - The SCIENCE! installer (`science-installer`, Windows and Linux): installs, updates and removes SCIENCE! for the game and the dedicated server from the GitHub releases, so it never needs replacing itself. It finds Steam and Epic (launcher, Heroic, Legendary) installs, checks the Proton launch option and can add it to Steam, manages mods (install from `.scimod`, zip, rar, 7z or folders, every mod in an archive, on and off, remove, missing dependency warnings), installs Sciencify, and has a terminal mode. Each release carries `science-manifest.json`, the list of files the installer places.

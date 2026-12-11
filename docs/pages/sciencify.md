@@ -12,16 +12,19 @@ cargo install sciencify
 
 Or open the [installer](install.md#the-installer), go to the Tools tab and press **Install** (or run `science-installer sciencify`): it downloads Sciencify from the newest release into `~/.cargo/bin`, where Rust puts its own tools, and the Tools tab checks the rest of the setup. From the SCIENCE! source folder it can also be built with `cargo install --path crates/sciencify`.
 
+So a new mod works straight away, `sciencify new` also downloads the SDK and, when SCIENCE! is not in your game yet, installs the newest release (the same files the installer puts in, with the same install record, so the installer can update or remove it later). On Linux it then prints the Proton launch option the game needs, and it lists any missing Rust setup.
+
 Mods are Rust, so [Rust](https://rustup.rs) is needed. On Linux the MinGW cross linker (`x86_64-w64-mingw32-gcc`) and the `x86_64-pc-windows-gnu` Rust target are needed too, to build mods for the game.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `sciencify new <folder> --identity <author.name>` | Creates a mod project. Options: `--name`, `--side client\|server\|both`, `--sdk <path to crates/science>` |
+| `sciencify new <folder> --identity <author.name>` | Creates a mod project, downloads the SDK, and installs SCIENCE! in the game when it is missing. Options: `--name`, `--side client\|server\|both`, `--sdk <path to crates/science>`, `--game <folder>`, `--no-setup` (leave the game alone) |
+| `sciencify setup` | Installs or updates SCIENCE! itself in the game from the newest release. `--server` for the dedicated server, `--game <folder>` for another install, `--force` to install again |
 | `sciencify check` | Checks `Science.toml` and the project |
 | `sciencify build` | Builds the DLL and the asset bundle into `dist/<mod>/` |
-| `sciencify install` | Builds and copies the mod into the game's `SCIENCE/Mods/<mod>/`. `--server` for the dedicated server, `--game <folder>` for another install |
+| `sciencify install` | Builds and copies the mod into the game's `SCIENCE/Mods/<mod>/`, installing SCIENCE! first if the game does not have it. `--server` for the dedicated server, `--game <folder>` for another install |
 | `sciencify package` | Builds and writes `dist/<mod>-<version>.scimod`, one file for sharing (and the type files, when the mod has `src/api.rs`) |
 | `sciencify api` | Writes the type file and crate other mods use to call this library (below) |
 | `sciencify version` | Prints the Sciencify version |
@@ -57,7 +60,7 @@ depends = ["someone.utils >= 0.1"]
 
 Every mod needs its `Science.toml`: it is how the installer and the game tell mods apart. The copy Sciencify puts in `dist/` and in the package also gets `version` (from `Cargo.toml`) and `depends` (from `Depends` in `scienceMod!`, when `Science.toml` does not list them itself). The installer reads `depends` to warn about missing mods before installing; `sciencify check` warns when the code depends on a mod the list leaves out.
 
-`sciencify new` adds the SDK from crates.io at its own version (`ScienceEngine = "0.1.10"`; the crate is `science` in code). Pass `--sdk <path>` to use a local copy of `crates/science` instead.
+`sciencify new` adds the SDK from crates.io (`ScienceEngine = "0.1"`, the newest 0.1 release; the crate is `science` in code) and downloads it right away. Pass `--sdk <path>` to use a local copy of `crates/science` instead.
 
 ## Library type files
 

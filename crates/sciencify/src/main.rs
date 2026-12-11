@@ -2,6 +2,7 @@
 
 mod bundle;
 mod compile;
+mod loader;
 mod manifest;
 
 use std::env;
@@ -20,12 +21,14 @@ const ServerExe: &str = "AbioticFactorServer-Win64-Shipping.exe";
 
 const Usage: &str = "sciencify: build tool for SCIENCE! mods
 
-  sciencify new <folder> --identity <author.name> [--name <Name>] [--side client|server|both] [--sdk <path>]
+  sciencify new <folder> --identity <author.name> [--name <Name>] [--side client|server|both] [--sdk <path>] [--no-setup]
+                                  make a project, download the SDK, and install SCIENCE! in the game if it is missing
   sciencify check                 validate Science.toml and the project
   sciencify build [--debug]       compile the mod DLL and its asset bundle into dist/
   sciencify install [--server] [--game <dir>]   build and copy into SCIENCE/Mods
   sciencify package               build and write one .scimod file for sharing
   sciencify api                   write the type file and crate other mods use to call this library
+  sciencify setup [--server] [--game <dir>]   install or update SCIENCE! itself in the game
   sciencify version               print the Sciencify version
 
 Run the commands inside a mod folder (the one with Science.toml), or pass --path <folder>.";
@@ -76,6 +79,7 @@ fn main() -> ExitCode {
         "install" => projectFolder(&Chosen).and_then(|Folder| install(&Folder, &Chosen)),
         "package" => projectFolder(&Chosen).and_then(|Folder| package(&Folder)),
         "api" => projectFolder(&Chosen).and_then(|Folder| api(&Folder).map(|_| ())),
+        "setup" => setupLoader(&Chosen),
         "version" => {
             println!("{}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -176,17 +180,84 @@ fn create(Chosen: &Options) -> Result<(), String> {
         fs::write(&Target, Text).map_err(|Problem| format!("{}: {Problem}", Target.display()))?;
     }
     println!("created {} ({}, {} side)", Folder.display(), Found.Identity, Found.Side);
+    fetchSdk(&Folder);
+    checkToolchain();
+    if !Chosen.has("no-setup") {
+        ensureLoader(false, Chosen.flag("game"));
+    }
     println!("next: cd {} && sciencify install", Folder.display());
     Ok(())
 }
 
 const SdkPackage: &str = "ScienceEngine";
 
+fn sdkRequirement() -> String {
+    env!("CARGO_PKG_VERSION").split('.').take(2).collect::<Vec<_>>().join(".")
+}
+
+fn setupLoader(Chosen: &Options) -> Result<(), String> {
+    let Server = Chosen.has("server");
+    let Dir = gameDir(Server, Chosen.flag("game"))?;
+    println!("{}", loader::setup(&Dir, Server, Chosen.has("force"))?);
+    if let Some(Note) = loader::launchNote(Server) {
+        println!("{Note}");
+    }
+    Ok(())
+}
+
+fn ensureLoader(Server: bool, Given: Option<String>) {
+    let Dir = match gameDir(Server, Given) {
+        Ok(Found) => Found,
+        Err(_) => {
+            println!("note: {} was not found, so SCIENCE! was not installed; when it is, run sciencify setup{}", if Server { "the dedicated server" } else { "Abiotic Factor" }, if Server { " --server" } else { "" });
+            return;
+        }
+    };
+    if let Some(Version) = loader::installedVersion(&Dir) {
+        println!("SCIENCE! {Version} is installed in the {}", if Server { "dedicated server" } else { "game" });
+        return;
+    }
+    match loader::setup(&Dir, Server, false) {
+        Ok(Line) => {
+            println!("{Line}");
+            if let Some(Note) = loader::launchNote(Server) {
+                println!("{Note}");
+            }
+        }
+        Err(Problem) => println!("warning: SCIENCE! could not be installed: {Problem} (try sciencify setup)"),
+    }
+}
+
+fn output(Program: &str, Arguments: &[&str]) -> Option<String> {
+    let Ran = Command::new(Program).args(Arguments).output().ok()?;
+    Ran.status.success().then(|| String::from_utf8_lossy(&Ran.stdout).to_string())
+}
+
+fn checkToolchain() {
+    if cfg!(windows) {
+        return;
+    }
+    if !output("rustup", &["target", "list", "--installed"]).is_some_and(|List| List.lines().any(|Line| Line.trim() == WindowsTarget)) {
+        println!("needed: the Windows target, rustup target add {WindowsTarget}");
+    }
+    if output(WindowsLinker, &["--version"]).is_none() {
+        println!("needed: the MinGW linker {WindowsLinker} (mingw-w64-gcc on Arch, gcc-mingw-w64-x86-64 on Debian and Ubuntu, mingw64-gcc on Fedora)");
+    }
+}
+
+fn fetchSdk(Folder: &Path) {
+    let Fetched = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into())).arg("fetch").arg("--manifest-path").arg(Folder.join("Cargo.toml")).status();
+    match Fetched {
+        Ok(Status) if Status.success() => println!("downloaded the SCIENCE! SDK ({SdkPackage})"),
+        _ => println!("warning: the SDK could not be downloaded now; cargo will fetch it on the first build"),
+    }
+}
+
 fn sdkDependency(Given: Option<String>) -> String {
     let Local = Given.map(PathBuf::from).or_else(|| Some(defaultSdk()).filter(|Found| Found.join("Cargo.toml").is_file()));
     match Local {
         Some(Found) => format!("science = {{ path = \"{}\", package = \"{SdkPackage}\" }}", Found.to_string_lossy().replace('\\', "/")),
-        None => format!("{SdkPackage} = \"{}\"", env!("CARGO_PKG_VERSION")),
+        None => format!("{SdkPackage} = \"{}\"", sdkRequirement()),
     }
 }
 
@@ -371,7 +442,11 @@ fn install(Folder: &Path, Chosen: &Options) -> Result<(), String> {
     if !Server && Result.Found.Side == "server" {
         println!("warning: {} is a server mod; the game will skip it", Result.Found.Identity);
     }
-    let Target = gameDir(Server, Chosen.flag("game"))?.join("SCIENCE").join("Mods").join(&Result.Found.Crate);
+    let Game = gameDir(Server, Chosen.flag("game"))?;
+    if loader::installedVersion(&Game).is_none() {
+        ensureLoader(Server, Chosen.flag("game"));
+    }
+    let Target = Game.join("SCIENCE").join("Mods").join(&Result.Found.Crate);
     fs::create_dir_all(&Target).map_err(|Problem| format!("{}: {Problem}", Target.display()))?;
     let _ = fs::remove_dir_all(Target.join("content"));
     for (File, Relative) in &Result.Files {

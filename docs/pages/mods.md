@@ -16,7 +16,7 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-ScienceEngine = "0.1.10"
+ScienceEngine = "0.1"
 ```
 
 The SDK is on crates.io as [`ScienceEngine`](https://crates.io/crates/ScienceEngine); in code the crate is `science`. Inside the SCIENCE! source tree, mods use it by path instead: `science = { path = "../../crates/science", package = "ScienceEngine" }`.
