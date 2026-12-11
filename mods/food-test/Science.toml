@@ -1,0 +1,5 @@
+[mod]
+identity = "science.food-test"
+name = "Food Test"
+side = "both"
+crate = "food_test"
