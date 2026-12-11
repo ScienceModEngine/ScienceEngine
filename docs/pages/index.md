@@ -1,4 +1,6 @@
-# SCIENCE!
+![SCIENCE!, a mod loader for Abiotic Factor](images/science-banner.png)
+
+# SCIENCE! documentation
 
 SCIENCE! is a mod loader for Abiotic Factor. It is written in Rust and runs on Windows and on Linux through Proton. It also runs on the dedicated server.
 

@@ -4,6 +4,7 @@
 
 - Sciencify sets up a new mod completely: `sciencify new` downloads the SDK and installs SCIENCE! in the game when it is missing, `sciencify install` does the same before copying the mod, and `sciencify setup` installs or updates SCIENCE! by itself (`--server`, `--game`, `--force`). On Linux it names the Proton launch option and any missing Rust setup.
 - New projects ask for `ScienceEngine = "0.1"`, so they get the newest compatible SDK.
+- The documentation site has the Abiotic Factor look: the game's fonts (from their open-source releases), the dark lab palette, hazard stripes and the SCIENCE! icon.
 - Everything is released together at 0.1.11: the loader, the installer, Sciencify and the SDK on crates.io. A server and its players need the same version; update both with the installer.
 
 ## 0.1.10
