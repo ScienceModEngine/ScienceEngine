@@ -39,7 +39,30 @@ WINEDLLOVERRIDES="dwmapi=n,b" %command%
 
 The installer shows whether it is set. With Steam closed, **Add it to Steam for me** writes it into Steam's settings for every Steam user on the computer (keeping any launch options already there, with a backup of the file). With Steam open, copy the line into Steam > Abiotic Factor > Properties > General > Launch Options.
 
-For Heroic, open Abiotic Factor > Settings > Advanced and add the environment variable `WINEDLLOVERRIDES` with the value `dwmapi=n,b`. Windows needs nothing.
+Windows needs nothing: Windows always loads `dwmapi.dll` from the game's folder first.
+
+### Epic Games
+
+Abiotic Factor is sold on Steam and Xbox / PC Game Pass today. If you run a copy through the Epic Games launcher, or through Heroic or Legendary on Linux, the installer finds it and gives it its own card marked Epic Games. Install SCIENCE! there the same way, then set the launch argument below.
+
+**Windows, Epic Games launcher.** Nothing to set. The launcher's Launch Options box (Library > Abiotic Factor > ... > Manage > Launch Options) passes arguments to the game, and SCIENCE! needs none: the game loads it from its own folder, as with Steam.
+
+**Linux.** Epic games run through Wine or Proton, which use their own `dwmapi.dll` unless told otherwise. The setting is the same as on Steam, but launchers take it as an environment variable, not as a `%command%` line:
+
+| Name | Value |
+| --- | --- |
+| `WINEDLLOVERRIDES` | `dwmapi=n,b` |
+
+| Launcher | Where it goes |
+| --- | --- |
+| Heroic | Abiotic Factor > Settings (gear) > Advanced > Environment Variables: add the name and the value above, then save |
+| Lutris | Right-click Abiotic Factor > Configure > System options > Environment variables: add the name and the value |
+| Legendary | Start it with `WINEDLLOVERRIDES="dwmapi=n,b" legendary launch <app name>`, or add to `~/.config/legendary/config.ini`: a section `[<app name>.env]` with the line `WINEDLLOVERRIDES = dwmapi=n,b` |
+| Epic launcher added to Steam | Put `WINEDLLOVERRIDES="dwmapi=n,b" %command%` in the launch options of the Epic launcher's Steam shortcut |
+
+If Wine already has other overrides in that variable, separate them with a semicolon: `winhttp=n,b;dwmapi=n,b`.
+
+The installer's card shows these steps for the launcher it found, with a Copy button for the value. To check that it worked, start the game: the Mods button on the title screen is red, and the log is `AbioticFactor/Binaries/Win64/SCIENCE/SCIENCE.log` in the game's install folder.
 
 ### Without the window
 
