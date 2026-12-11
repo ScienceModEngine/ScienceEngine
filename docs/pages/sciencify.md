@@ -4,13 +4,11 @@ Sciencify is the build tool for SCIENCE! mods. It creates mod projects, builds t
 
 ## Install Sciencify
 
-From the SCIENCE! source folder:
+Open the [installer](install.md#the-installer), go to the Tools tab and press **Install**, or run `science-installer sciencify`. It downloads Sciencify from the newest release into `~/.cargo/bin` (where Rust puts its own tools), and the Tools tab checks the rest of the setup.
 
-```
-cargo install --path crates/sciencify
-```
+From the SCIENCE! source folder it can also be built: `cargo install --path crates/sciencify`.
 
-On Linux the MinGW cross linker (`x86_64-w64-mingw32-gcc`) and the `x86_64-pc-windows-gnu` Rust target are needed to build mods for the game.
+Mods are Rust, so [Rust](https://rustup.rs) is needed. On Linux the MinGW cross linker (`x86_64-w64-mingw32-gcc`) and the `x86_64-pc-windows-gnu` Rust target are needed too, to build mods for the game.
 
 ## Commands
 
@@ -20,7 +18,9 @@ On Linux the MinGW cross linker (`x86_64-w64-mingw32-gcc`) and the `x86_64-pc-wi
 | `sciencify check` | Checks `Science.toml` and the project |
 | `sciencify build` | Builds the DLL and the asset bundle into `dist/<mod>/` |
 | `sciencify install` | Builds and copies the mod into the game's `SCIENCE/Mods/<mod>/`. `--server` for the dedicated server, `--game <folder>` for another install |
-| `sciencify package` | Builds and writes `dist/<mod>-<version>.scimod`, one file for sharing |
+| `sciencify package` | Builds and writes `dist/<mod>-<version>.scimod`, one file for sharing (and the type files, when the mod has `src/api.rs`) |
+| `sciencify api` | Writes the type file and crate other mods use to call this library (below) |
+| `sciencify version` | Prints the Sciencify version |
 
 Run them inside the mod folder, or pass `--path <folder>`.
 
@@ -45,13 +45,33 @@ name = "My Mod"
 side = "client"
 crate = "my-mod"
 assets = "assets"
+content = "content"
+depends = ["someone.utils >= 0.1"]
 ```
 
 `build.rs` passes the identity and name to the code, so they are written in one place. The side is also written in `src/lib.rs` (`Side: Client`); `sciencify check` warns if the two differ. The version comes from `Cargo.toml`.
 
+Every mod needs its `Science.toml`: it is how the installer and the game tell mods apart. The copy Sciencify puts in `dist/` and in the package also gets `version` (from `Cargo.toml`) and `depends` (from `Depends` in `scienceMod!`, when `Science.toml` does not list them itself). The installer reads `depends` to warn about missing mods before installing; `sciencify check` warns when the code depends on a mod the list leaves out.
+
+`sciencify new` points the project at the SCIENCE! SDK on GitHub, at the tag of its own version (`science = { git = "https://github.com/ScienceModEngine/ScienceEngine", tag = "v0.1.10" }`). Pass `--sdk <path>` to use a local copy.
+
+## Library type files
+
+A library mod lets other mods call it through an interface (see [Mods](mods.md)). Put the types the callers need in `src/api.rs`: the `#[repr(C)]` table, its `Interface` impl and any helper functions. Use only `science` and `std` in that file, and use it from your own mod with `mod api;`.
+
+```
+sciencify api
+```
+
+writes `dist/<crate>_api.rs`, one file an addon can copy into its `src`, and `dist/<crate>-api/`, a crate it can depend on. Both add `pub const Identity` (the library's identity) when the file does not define it. An addon then adds the crate to its `Cargo.toml`, names the library in `Depends`, and calls `science::import::<Table>(Identity)`. Set `api = "src/other.rs"` in `Science.toml` to use another file.
+
 ## Assets
 
 Files in `assets/` are compiled into `<mod>.sciasset` next to the DLL. The bundle lists every file with its path, size and a content hash. Later versions of SCIENCE! will load assets from bundles, and the hashes let a mod manager download only the assets it does not already have.
+
+## Content packs
+
+Cooked Unreal content (`.pak`, `.utoc`, `.ucas`) in the `content` folder is copied into `dist/<mod>/content/`, the install and the package. See [Asset overrides](assets.md).
 
 ## Package format
 

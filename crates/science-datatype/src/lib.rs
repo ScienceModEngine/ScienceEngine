@@ -9,7 +9,7 @@ use science_log::withSource;
 mod events;
 #[cfg(windows)]
 pub use events::{
-    EventCall, eventPatches, functionFor, installEventHook, patchEvent, seenEvents, unpatchEvent, unpatchEventsWhere, watchEvents,
+    EventCall, eventPatches, functionFor, installEventHook, installScriptHook, patchEvent, seenEvents, unpatchEvent, unpatchEventsWhere, watchEvents,
 };
 
 pub type Handler<C> = Arc<dyn Fn(&mut C) + Send + Sync>;

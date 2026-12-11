@@ -28,6 +28,7 @@ pub fn runOnGameThread(Run: impl FnOnce() + Send + 'static) {
 }
 
 pub fn drainGameThread() {
+    crate::objects::flushKept();
     if !Pending.load(Ordering::Acquire) || !isInGameThread() {
         return;
     }

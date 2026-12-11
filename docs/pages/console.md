@@ -34,6 +34,25 @@ While the console is open it takes the keyboard. The game does not receive keys 
 | `keybinds` | Lists keybinds |
 | `verbose on` | Shows detailed start-up lines in the console. They are always in `SCIENCE.log`. `verbose off` hides them |
 | `bind <name> <chord>` | Rebinds, for example `bind OpenConsole F1` |
+| `fly` | Fly around: Space goes up, Ctrl goes down, looking up or down while moving climbs or dives. Run it again to stop |
+| `noclip` | The same, through walls. Run it again to stop |
+| `players` | Players on the server, with their Steam ID and whether they are the host or an operator |
+| `kick <name> [reason]` | Removes a player (operators) |
+| `ban <name> [reason]` | Removes a player and keeps them out (operators). `unban <name or Steam ID>` lifts it, `bans` lists them |
+| `op <name>` | Makes a player an operator (operators). `deop <name>` takes it away, `ops` lists them |
+
+## Operators
+
+Operators may use `fly`, `noclip` and the player commands on a server. In singleplayer and in a world you host, you are always an operator. On a dedicated server, add operators with `op` (as an operator) or in `SCIENCE/Ops.txt` next to the server, one Steam ID per line:
+
+```
+# SCIENCE! operators
+76561198000000000 Alice
+```
+
+Bans are kept in `SCIENCE/Bans.txt` the same way; banned players are removed as soon as they join. A player's Steam ID shows in `players`. `DebugCommands=true` in the server's `SCIENCE/Settings.ini` lets everyone use `fly` and `noclip`.
+
+Commands typed on a joined player's console run on the server, which answers in that console.
 
 ## Finding an event to patch
 

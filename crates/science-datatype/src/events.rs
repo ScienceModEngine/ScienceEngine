@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,6 +10,7 @@ use science_log::{debug as writeDebug, info as writeLog};
 use crate::{Chained, Patch, PatchList, PatchMode, callNext, runFrom, sourceAt};
 
 type ProcessEventFn = unsafe extern "system" fn(usize, usize, usize);
+type ProcessInternalFn = unsafe extern "system" fn(usize, usize, usize);
 pub type WatchFilter = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 pub struct EventCall {
@@ -18,6 +20,9 @@ pub struct EventCall {
     pub Target: Arc<str>,
     Links: Arc<Vec<Patch<EventCall>>>,
     Position: usize,
+    Frame: usize,
+    Result: usize,
+    RealCalled: bool,
 }
 
 impl Chained for EventCall {
@@ -30,7 +35,12 @@ impl Chained for EventCall {
     }
 
     fn runReal(&mut self) {
-        unsafe { callProcessEvent(self.Object, self.Function, self.Params) }
+        self.RealCalled = true;
+        if self.Frame != 0 {
+            unsafe { callProcessInternal(self.Object, self.Frame, self.Result) }
+        } else {
+            unsafe { callProcessEvent(self.Object, self.Function, self.Params) }
+        }
     }
 }
 
@@ -114,16 +124,38 @@ static Names: RwLock<Option<HashMap<usize, Arc<str>>>> = RwLock::new(None);
 static Seen: Mutex<Option<HashSet<Arc<str>>>> = Mutex::new(None);
 static Watcher: RwLock<Option<WatchFilter>> = RwLock::new(None);
 static Trampoline: AtomicUsize = AtomicUsize::new(0);
+static ScriptTrampoline: AtomicUsize = AtomicUsize::new(0);
+static AnyPatches: AtomicBool = AtomicBool::new(false);
+static FrameChecked: AtomicU8 = AtomicU8::new(0);
+const FrameNodeOffset: usize = 0x10;
+const FrameObjectOffset: usize = 0x18;
+const FrameLocalsOffset: usize = 0x28;
 static WatchSecond: AtomicU64 = AtomicU64::new(0);
 static WatchCount: AtomicU64 = AtomicU64::new(0);
 const WatchLimitPerSecond: u64 = 40;
 
+thread_local! {
+    static Bypass: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+}
+
 unsafe fn callProcessEvent(Object: usize, Function: usize, Params: usize) {
     let Address = Trampoline.load(Ordering::Acquire);
     if Address != 0 {
+        let Previous = Bypass.with(|Slot| Slot.replace((Object, Function)));
         unsafe {
             let Original: ProcessEventFn = std::mem::transmute(Address);
             Original(Object, Function, Params);
+        }
+        Bypass.with(|Slot| Slot.set(Previous));
+    }
+}
+
+unsafe fn callProcessInternal(Object: usize, Frame: usize, Result: usize) {
+    let Address = ScriptTrampoline.load(Ordering::Acquire);
+    if Address != 0 {
+        unsafe {
+            let Original: ProcessInternalFn = std::mem::transmute(Address);
+            Original(Object, Frame, Result);
         }
     }
 }
@@ -195,8 +227,66 @@ unsafe extern "system" fn processEventDetour(Object: usize, Function: usize, Par
         unsafe { callProcessEvent(Object, Function, Params) };
         return;
     }
-    let mut Call = EventCall { Object, Function, Params, Target: Found.Target.clone(), Links: Found.Links.clone(), Position: 0 };
+    let mut Call = EventCall { Object, Function, Params, Target: Found.Target.clone(), Links: Found.Links.clone(), Position: 0, Frame: 0, Result: 0, RealCalled: false };
     runFrom(&mut Call, 0);
+}
+
+fn frameUsable(Context: usize, Frame: usize) -> bool {
+    match FrameChecked.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let Matches = unsafe { *((Frame + FrameObjectOffset) as *const usize) } == Context;
+            FrameChecked.store(if Matches { 1 } else { 2 }, Ordering::Relaxed);
+            if Matches {
+                writeDebug("script hook: blueprint calls can be patched");
+            } else {
+                science_log::warn("script hook: the script frame layout is not the expected one; blueprint-to-blueprint calls are not patched");
+            }
+            Matches
+        }
+    }
+}
+
+unsafe extern "system" fn processInternalDetour(Context: usize, Frame: usize, Result: usize) {
+    if !AnyPatches.load(Ordering::Relaxed) || Context == 0 || Frame == 0 || !frameUsable(Context, Frame) {
+        unsafe { callProcessInternal(Context, Frame, Result) };
+        return;
+    }
+    let Node = unsafe { *((Frame + FrameNodeOffset) as *const usize) };
+    let Skipped = Bypass.with(|Slot| {
+        if Slot.get() == (Context, Node) {
+            Slot.set((0, 0));
+            true
+        } else {
+            false
+        }
+    });
+    let Found = if Skipped || Node == 0 { None } else { planFor(Node).filter(|Found| !Found.Links.is_empty()) };
+    let Some(Found) = Found else {
+        unsafe { callProcessInternal(Context, Frame, Result) };
+        if Skipped {
+            Bypass.with(|Slot| Slot.set((Context, Node)));
+        }
+        return;
+    };
+    let Locals = unsafe { *((Frame + FrameLocalsOffset) as *const usize) };
+    let mut Call = EventCall { Object: Context, Function: Node, Params: Locals, Target: Found.Target.clone(), Links: Found.Links.clone(), Position: 0, Frame, Result, RealCalled: false };
+    runFrom(&mut Call, 0);
+    if !Call.RealCalled
+        && Result != 0
+        && Locals != 0
+        && let Some(Returned) = paramsOf(Node).iter().find(|Param| Param.isReturn())
+    {
+        unsafe { std::ptr::copy_nonoverlapping((Locals + Returned.Offset) as *const u8, Result as *mut u8, Returned.Size) };
+    }
+}
+
+pub unsafe fn installScriptHook(Address: usize) -> Result<(), String> {
+    if Address == 0 {
+        return Err("the blueprint interpreter (ProcessLocalScriptFunction) is not in this build".into());
+    }
+    unsafe { installDetour(Address, processInternalDetour as *const () as usize, &ScriptTrampoline) }
 }
 
 pub unsafe fn installEventHook(Address: usize) -> Result<(), String> {
@@ -206,6 +296,7 @@ pub unsafe fn installEventHook(Address: usize) -> Result<(), String> {
 pub fn patchEvent(Source: &str, Target: &str, Mode: PatchMode<EventCall>) -> u64 {
     let ModeName = Mode.name();
     let Id = Patches.add(Source, Target, Mode);
+    AnyPatches.store(true, Ordering::Release);
     forgetPlans();
     writeDebug(&format!("event patch {Id} by {Source}: {ModeName} {Target}"));
     Id

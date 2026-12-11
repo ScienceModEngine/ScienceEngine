@@ -96,6 +96,21 @@ pub unsafe fn nameOf(Object: usize) -> String {
     if Object == 0 { String::new() } else { unsafe { fnameToString(Object + NameOffset) } }
 }
 
+pub unsafe fn pathOf(Object: usize) -> String {
+    let mut Parts = Vec::new();
+    let mut Current = Object;
+    while Current != 0 && Parts.len() < 32 {
+        Parts.push(unsafe { nameOf(Current) });
+        Current = unsafe { outerOf(Current) };
+    }
+    Parts.reverse();
+    match Parts.split_first() {
+        Some((Package, Rest)) if !Rest.is_empty() => format!("{Package}.{}", Rest.join(":")),
+        Some((Package, _)) => Package.clone(),
+        None => String::new(),
+    }
+}
+
 pub unsafe fn outerOf(Object: usize) -> usize {
     if Object == 0 { 0 } else { unsafe { *((Object + OuterOffset) as *const usize) } }
 }

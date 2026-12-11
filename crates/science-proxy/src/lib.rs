@@ -1,15 +1,20 @@
 #![cfg(windows)]
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc, clippy::too_many_arguments)]
 
+mod admin;
+mod cheats;
 mod console;
 mod firstrun;
 mod gate;
 mod loader;
 mod mods;
 mod official;
+mod sandbox;
 mod settings;
 mod settingsmenu;
 mod ui;
+mod worldmenu;
+mod worlds;
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -202,17 +207,27 @@ fn scienceMain(OurModule: usize) {
         return;
     }
     Log.debug("ProcessEvent hooked");
+    match unsafe { science_datatype::installScriptHook(science_engine::address("ScriptFunction")) } {
+        Ok(()) => Log.debug("blueprint calls hooked"),
+        Err(Problem) => Log.warn(&format!("blueprint call hook: {Problem}; patches see only calls that enter through ProcessEvent")),
+    }
     official::start(Running);
+    sandbox::start();
+    science::linkLoader(&mods::ApiTable, mods::CoreHandle);
+    worlds::start();
     if Running == Side::Client {
         science_key::setConfigFolder(&ScienceDir);
         science_key::startActions();
         science_key::startGameMenu();
         settingsmenu::start();
-        science::linkLoader(&mods::ApiTable, mods::CoreHandle);
+        worldmenu::start();
         ui::start();
     }
     settingsmenu::setFolder(&ScienceDir);
+    admin::start(&ScienceDir);
     science_server::start(Running);
+    cheats::start();
+    science_assets::start();
     if Running == Side::Client {
         science_server::setRejectHandler(ui::showRejection);
     }

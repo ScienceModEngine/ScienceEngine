@@ -38,6 +38,7 @@ A panel's position is relative to its anchor: `TopLeft`, `Top`, `TopRight`, `Lef
 | `panel.text(Name, Text)` | Text |
 | `panel.material(Name, Path)` | A game or engine material |
 | `panel.shader(Name, Shader)` | The mod's own GPU shader, see [Shaders](shaders.md) |
+| `panel.effect(Name, Shader)` | A full-screen shader effect, see [Shaders](shaders.md) |
 
 All elements: `position`, `size`, `bounds`, `color`, `rotation`, `visible`, `show`, `hide`, `destroy`.
 

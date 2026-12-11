@@ -216,6 +216,8 @@ pub fn engineStarting() {
         return;
     }
     writeDebug("the engine core is ready: starting mods");
+    crate::mods::mountContent();
+    science_assets::sweep();
     crate::mods::startAll();
 }
 

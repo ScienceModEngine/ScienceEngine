@@ -212,6 +212,7 @@ unsafe extern "C" fn runEvent(UserData: *mut c_void, Code: u32, Who: u64, Detail
     }
 }
 
+#[derive(Clone)]
 pub struct Channel {
     Handle: ModHandle,
     Name: String,

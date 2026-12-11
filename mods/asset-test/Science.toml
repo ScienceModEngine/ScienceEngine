@@ -1,0 +1,7 @@
+[mod]
+identity = "science.asset-test"
+name = "Asset Test"
+side = "client"
+crate = "assettest"
+assets = "assets"
+content = "content"

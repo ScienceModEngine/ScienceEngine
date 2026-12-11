@@ -29,6 +29,12 @@ const HelpLines: &[&str] = &[
     "verbose on | off          show the detailed start-up lines (always in SCIENCE.log)",
     "keybinds                  list keybinds",
     "bind <name> <chord>       rebind, for example: bind OpenConsole F1",
+    "fly                       fly around (Space up, Ctrl down); again to stop",
+    "noclip                    fly through walls; again to stop",
+    "players                   players on the server (operators: kick, ban, unban, bans, op, deop, ops)",
+    "kick <name> [reason]      remove a player (operators)",
+    "ban <name> [reason]       remove a player and keep them out (operators)",
+    "op <name> | deop <name>   give or take operator rights (operators)",
 ];
 
 pub fn run(Text: &str) {
@@ -39,6 +45,9 @@ pub fn run(Text: &str) {
         "help" | "?" => HelpLines.iter().for_each(|Line| say(Line)),
         "clear" | "cls" => crate::ui::clear(),
         "mods" => listMods(),
+        Admin if crate::admin::isAdminCommand(Admin) => crate::admin::run(Trimmed),
+        "fly" => crate::cheats::command("fly"),
+        "noclip" | "ghost" => crate::cheats::command("noclip"),
         "patches" => listPatches(),
         "events" => listEvents(Rest),
         "watch" => watch(Rest),

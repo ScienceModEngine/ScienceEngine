@@ -10,7 +10,7 @@ The same code works everywhere. On a dedicated server and on a host, messages tr
 
 ## Join check
 
-When a player joins, their client sends its list of `Both` mods with the login. The server compares it with its own `Both` mods by identity and exact version and refuses the join if anything differs:
+When a player joins, their client sends its SCIENCE! version and its list of `Both` mods with the login. The server refuses the join when the SCIENCE! versions differ, and compares the `Both` mods by identity and exact version, refusing the join if anything differs:
 
 - a mod the server has and the player does not (missing),
 - the same mod in another version,

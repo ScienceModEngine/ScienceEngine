@@ -25,6 +25,8 @@ const Usage: &str = "sciencify: build tool for SCIENCE! mods
   sciencify build [--debug]       compile the mod DLL and its asset bundle into dist/
   sciencify install [--server] [--game <dir>]   build and copy into SCIENCE/Mods
   sciencify package               build and write one .scimod file for sharing
+  sciencify api                   write the type file and crate other mods use to call this library
+  sciencify version               print the Sciencify version
 
 Run the commands inside a mod folder (the one with Science.toml), or pass --path <folder>.";
 
@@ -73,6 +75,11 @@ fn main() -> ExitCode {
         "build" => projectFolder(&Chosen).and_then(|Folder| build(&Folder, !Chosen.has("debug")).map(|_| ())),
         "install" => projectFolder(&Chosen).and_then(|Folder| install(&Folder, &Chosen)),
         "package" => projectFolder(&Chosen).and_then(|Folder| package(&Folder)),
+        "api" => projectFolder(&Chosen).and_then(|Folder| api(&Folder).map(|_| ())),
+        "version" => {
+            println!("{}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         _ => {
             println!("{Usage}");
             Ok(())
@@ -132,16 +139,18 @@ fn create(Chosen: &Options) -> Result<(), String> {
         Crate: Crate.clone(),
         Assets: "assets".into(),
         FontSizes: String::new(),
+        Content: "content".into(),
+        Depends: None,
+        Api: "src/api.rs".into(),
     };
     manifest::check(&Found)?;
-    let Sdk = Chosen.flag("sdk").map(PathBuf::from).unwrap_or_else(defaultSdk);
-    let SdkText = Sdk.to_string_lossy().replace('\\', "/");
+    let SdkLine = sdkDependency(Chosen.flag("sdk"));
     let Files: Vec<(&str, String)> = vec![
         (manifest::FileName, manifest::render(&Found)),
         (
             "Cargo.toml",
             format!(
-                "[package]\nname = \"{Crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nbuild = \"build.rs\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nscience = {{ path = \"{SdkText}\" }}\n\n[workspace]\n"
+                "[package]\nname = \"{Crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nbuild = \"build.rs\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\n{SdkLine}\n\n[workspace]\n"
             ),
         ),
         (
@@ -171,6 +180,50 @@ fn create(Chosen: &Options) -> Result<(), String> {
     Ok(())
 }
 
+const SdkRepository: &str = "https://github.com/ScienceModEngine/ScienceEngine";
+
+fn sdkDependency(Given: Option<String>) -> String {
+    let Local = Given.map(PathBuf::from).or_else(|| Some(defaultSdk()).filter(|Found| Found.join("Cargo.toml").is_file()));
+    match Local {
+        Some(Found) => format!("science = {{ path = \"{}\" }}", Found.to_string_lossy().replace('\\', "/")),
+        None => format!("science = {{ git = \"{SdkRepository}\", tag = \"v{}\" }}", env!("CARGO_PKG_VERSION")),
+    }
+}
+
+fn sourceList(Source: &str, Key: &str) -> Vec<String> {
+    let Some(Start) = Source.find(&format!("{Key}: [")) else { return Vec::new() };
+    let Rest = &Source[Start + Key.len() + 3..];
+    let Inside = &Rest[..Rest.find(']').unwrap_or(Rest.len())];
+    Inside.split(',').map(|Item| Item.trim().trim_matches('"').to_string()).filter(|Item| !Item.is_empty()).collect()
+}
+
+fn identityOf(Spec: &str) -> String {
+    Spec.split(|Letter: char| Letter.is_whitespace() || matches!(Letter, '>' | '<' | '=' | '@' | '^' | '~')).next().unwrap_or("").to_string()
+}
+
+fn sourceDepends(Folder: &Path) -> Vec<String> {
+    sourceList(&fs::read_to_string(Folder.join("src/lib.rs")).unwrap_or_default(), "Depends")
+}
+
+fn packagedManifest(Folder: &Path, Found: &Manifest) -> Result<String, String> {
+    let mut Text = fs::read_to_string(Folder.join(manifest::FileName)).map_err(|Problem| Problem.to_string())?;
+    if !Text.ends_with('\n') {
+        Text.push('\n');
+    }
+    let HasKey = |Key: &str| Text.lines().any(|Line| Line.split('=').next().is_some_and(|Name| Name.trim() == Key));
+    if !HasKey("version") {
+        Text.push_str(&format!("version = \"{}\"\n", cargoVersion(Folder)));
+    }
+    if Found.Depends.is_none() {
+        let Wanted = sourceDepends(Folder);
+        if !Wanted.is_empty() {
+            Text.push_str(&manifest::dependsLine(&Wanted));
+            Text.push('\n');
+        }
+    }
+    Ok(Text)
+}
+
 fn check(Folder: &Path) -> Result<Manifest, String> {
     let Found = manifest::read(Folder)?;
     if !Folder.join("Cargo.toml").exists() {
@@ -183,6 +236,14 @@ fn check(Folder: &Path) -> Result<Manifest, String> {
     let Wanted = format!("Side: {}", sideIdent(&Found.Side));
     if !Source.contains(&Wanted) {
         println!("warning: Science.toml says side = \"{}\" but src/lib.rs does not contain \"{Wanted}\"", Found.Side);
+    }
+    if let Some(Listed) = &Found.Depends {
+        let Listed: Vec<String> = Listed.iter().map(|Spec| identityOf(Spec)).collect();
+        for Spec in sourceList(&Source, "Depends") {
+            if !Listed.contains(&identityOf(&Spec)) {
+                println!("warning: src/lib.rs depends on {Spec}, but the depends list in Science.toml does not name it (the installer reads Science.toml)");
+            }
+        }
     }
     Ok(Found)
 }
@@ -198,7 +259,7 @@ fn cargoVersion(Folder: &Path) -> String {
 struct Built {
     Found: Manifest,
     Output: PathBuf,
-    Files: Vec<PathBuf>,
+    Files: Vec<(PathBuf, String)>,
 }
 
 fn build(Folder: &Path, Release: bool) -> Result<Built, String> {
@@ -226,15 +287,34 @@ fn build(Folder: &Path, Release: bool) -> Result<Built, String> {
     let Output = Folder.join("dist").join(&Found.Crate);
     fs::create_dir_all(&Output).map_err(|Problem| Problem.to_string())?;
     for Old in fs::read_dir(&Output).map_err(|Problem| Problem.to_string())?.flatten() {
-        let _ = fs::remove_file(Old.path());
+        let _ = if Old.path().is_dir() { fs::remove_dir_all(Old.path()) } else { fs::remove_file(Old.path()) };
     }
     let mut Files = Vec::new();
     let DllTarget = Output.join(format!("{}.dll", Found.Crate));
     fs::copy(&Dll, &DllTarget).map_err(|Problem| format!("{}: {Problem}", DllTarget.display()))?;
-    Files.push(DllTarget);
+    Files.push((DllTarget, format!("{}.dll", Found.Crate)));
     let ManifestTarget = Output.join(manifest::FileName);
-    fs::copy(Folder.join(manifest::FileName), &ManifestTarget).map_err(|Problem| Problem.to_string())?;
-    Files.push(ManifestTarget);
+    fs::write(&ManifestTarget, packagedManifest(Folder, &Found)?).map_err(|Problem| format!("{}: {Problem}", ManifestTarget.display()))?;
+    Files.push((ManifestTarget, manifest::FileName.to_string()));
+    let mut ContentNote = String::new();
+    let ContentFolder = Folder.join(&Found.Content);
+    if let Ok(Entries) = fs::read_dir(&ContentFolder) {
+        let mut Packs: Vec<PathBuf> = Entries.flatten().map(|Entry| Entry.path()).filter(|File| File.extension().map(|Extension| ["pak", "utoc", "ucas"].iter().any(|Known| Extension.eq_ignore_ascii_case(Known))).unwrap_or(false)).collect();
+        Packs.sort();
+        if !Packs.is_empty() {
+            let ContentOutput = Output.join("content");
+            fs::create_dir_all(&ContentOutput).map_err(|Problem| Problem.to_string())?;
+            let mut Bytes = 0u64;
+            for Pack in &Packs {
+                let Name = Pack.file_name().map(|Name| Name.to_string_lossy().into_owned()).unwrap_or_default();
+                let Destination = ContentOutput.join(&Name);
+                Bytes += fs::copy(Pack, &Destination).map_err(|Problem| format!("{}: {Problem}", Pack.display()))?;
+                Files.push((Destination, format!("content/{Name}")));
+            }
+            let Paks = Packs.iter().filter(|File| File.extension().map(|Extension| Extension.eq_ignore_ascii_case("pak")).unwrap_or(false)).count();
+            ContentNote = format!(", {Paks} content pack(s), {:.1} MB", Bytes as f64 / 1_048_576.0);
+        }
+    }
     let Assets = bundle::gather(&Folder.join(&Found.Assets))?;
     let Assets: Vec<bundle::Entry> = Assets.into_iter().filter(|Item| !Item.Path.eq_ignore_ascii_case("README.txt")).collect();
     let mut AssetNote = "no assets".to_string();
@@ -244,9 +324,9 @@ fn build(Folder: &Path, Release: bool) -> Result<Built, String> {
         bundle::write(&BundleTarget, bundle::AssetMagic, &Assets)?;
         let Total: usize = Assets.iter().map(|Item| Item.Bytes.len()).sum();
         AssetNote = format!("{} asset(s): {Images} image(s), {Fonts} font(s), {Shaders} shader(s), {:.1} KB", Assets.len(), Total as f64 / 1024.0);
-        Files.push(BundleTarget);
+        Files.push((BundleTarget, format!("{}.sciasset", Found.Crate)));
     }
-    println!("built {} {} ({AssetNote}) into {}", Found.Identity, cargoVersion(Folder), Output.display());
+    println!("built {} {} ({AssetNote}{ContentNote}) into {}", Found.Identity, cargoVersion(Folder), Output.display());
     Ok(Built { Found, Output, Files })
 }
 
@@ -293,9 +373,12 @@ fn install(Folder: &Path, Chosen: &Options) -> Result<(), String> {
     }
     let Target = gameDir(Server, Chosen.flag("game"))?.join("SCIENCE").join("Mods").join(&Result.Found.Crate);
     fs::create_dir_all(&Target).map_err(|Problem| format!("{}: {Problem}", Target.display()))?;
-    for File in &Result.Files {
-        let Name = File.file_name().ok_or("bad file name")?;
-        let Destination = Target.join(Name);
+    let _ = fs::remove_dir_all(Target.join("content"));
+    for (File, Relative) in &Result.Files {
+        let Destination = Target.join(Relative);
+        if let Some(Parent) = Destination.parent() {
+            fs::create_dir_all(Parent).map_err(|Problem| format!("{}: {Problem}", Parent.display()))?;
+        }
         let Staging = Destination.with_extension("new");
         fs::copy(File, &Staging).map_err(|Problem| format!("{}: {Problem}", Staging.display()))?;
         fs::rename(&Staging, &Destination).map_err(|Problem| format!("{} (is the game running on Windows?): {Problem}", Destination.display()))?;
@@ -308,13 +391,50 @@ fn install(Folder: &Path, Chosen: &Options) -> Result<(), String> {
 fn package(Folder: &Path) -> Result<(), String> {
     let Result = build(Folder, true)?;
     let mut Entries = Vec::new();
-    for File in &Result.Files {
+    for (File, Relative) in &Result.Files {
         let Bytes = fs::read(File).map_err(|Problem| format!("{}: {Problem}", File.display()))?;
-        let Name = File.file_name().map(|Name| Name.to_string_lossy().into_owned()).unwrap_or_default();
-        Entries.push(bundle::Entry { Hash: bundle::hash(&Bytes), Path: Name, Bytes });
+        Entries.push(bundle::Entry { Hash: bundle::hash(&Bytes), Path: Relative.clone(), Bytes });
     }
     let Target = Folder.join("dist").join(format!("{}-{}.scimod", Result.Found.Crate, cargoVersion(Folder)));
     bundle::write(&Target, bundle::PackageMagic, &Entries)?;
     println!("packaged {}", Target.display());
+    if Folder.join(&Result.Found.Api).is_file() {
+        api(Folder)?;
+    }
     Ok(())
+}
+
+fn api(Folder: &Path) -> Result<PathBuf, String> {
+    let Found = check(Folder)?;
+    let Source = Folder.join(&Found.Api);
+    let Text = fs::read_to_string(&Source).map_err(|_| format!("{} is missing: put the types other mods use (the #[repr(C)] table and its Interface impl) in it, and use it from src/lib.rs with mod api;", Source.display()))?;
+    if Text.contains("crate::") || Text.contains("super::") {
+        return Err(format!("{} uses crate:: or super::; the type file must only use science and std", Source.display()));
+    }
+    let mut Body = String::new();
+    if !Text.contains("#![allow(") {
+        Body.push_str("#![allow(non_snake_case, non_upper_case_globals)]\n\n");
+    }
+    Body.push_str(&Text);
+    if !Text.contains("pub const Identity") {
+        Body.push_str(&format!("\npub const Identity: &str = \"{}\";\n", Found.Identity));
+    }
+    let Dist = Folder.join("dist");
+    let Crate = format!("{}-api", Found.Crate);
+    let Single = Dist.join(format!("{}_api.rs", Found.Crate.replace('-', "_")));
+    let CrateFolder = Dist.join(&Crate);
+    fs::create_dir_all(CrateFolder.join("src")).map_err(|Problem| Problem.to_string())?;
+    fs::write(&Single, &Body).map_err(|Problem| format!("{}: {Problem}", Single.display()))?;
+    fs::write(CrateFolder.join("src").join("lib.rs"), &Body).map_err(|Problem| Problem.to_string())?;
+    let Manifest = format!(
+        "[package]\nname = \"{Crate}\"\nversion = \"{}\"\nedition = \"2024\"\ndescription = \"Types for calling the {} SCIENCE! library ({})\"\n\n[dependencies]\n{}\n",
+        cargoVersion(Folder),
+        Found.Name,
+        Found.Identity,
+        sdkDependency(None)
+    );
+    fs::write(CrateFolder.join("Cargo.toml"), Manifest).map_err(|Problem| Problem.to_string())?;
+    println!("wrote {} and the crate {}", Single.display(), CrateFolder.display());
+    println!("addons: add {Crate} = {{ path = \"...\" }} to Cargo.toml, and \"{}\" to Depends in scienceMod!", Found.Identity);
+    Ok(Single)
 }

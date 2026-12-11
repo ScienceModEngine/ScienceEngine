@@ -1,14 +1,8 @@
 # Dedicated server
 
-The same DLL runs on the Abiotic Factor dedicated server. Install it as `dsound.dll`:
+The same DLL runs on the Abiotic Factor dedicated server, installed as `dsound.dll`. The [install page](install.md#dedicated-server) shows three ways: the installer window, the installer on a server without a screen (`science-installer install --server`), and by hand for hosts where you can only upload files.
 
-```
-cargo xtask install --server
-cargo xtask mod my-mod --server
-cargo xtask log --server
-```
-
-On Linux the server runs through Proton. Use `WINEDLLOVERRIDES="dsound=n,b"` in its launch options.
+On Linux the server runs through Wine or Proton and needs `WINEDLLOVERRIDES="dsound=n,b"` in its launch options or environment. Mods go into `SCIENCE/Mods` next to the server executable (`science-installer add-mod <file> --server`).
 
 ## Differences from the client
 

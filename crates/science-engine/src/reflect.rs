@@ -88,8 +88,22 @@ pub fn paramsOf(Function: usize) -> Arc<Vec<Property>> {
     Found
 }
 
+pub fn baseName(Name: &str) -> &str {
+    let mut Parts = Name.rsplitn(3, '_');
+    let (Some(Guid), Some(Number), Some(Base)) = (Parts.next(), Parts.next(), Parts.next()) else { return Name };
+    let IsGuid = Guid.len() == 32 && Guid.chars().all(|Letter| Letter.is_ascii_hexdigit());
+    let IsNumber = !Number.is_empty() && Number.chars().all(|Letter| Letter.is_ascii_digit());
+    if IsGuid && IsNumber && !Base.is_empty() { Base } else { Name }
+}
+
 pub fn findProperty(Struct: usize, Name: &str) -> Option<Property> {
-    unsafe { propertiesOf(Struct) }.into_iter().find(|Found| Found.Name == Name)
+    let All = unsafe { propertiesOf(Struct) };
+    let Exact = All
+        .iter()
+        .position(|Found| Found.Name == Name)
+        .or_else(|| All.iter().position(|Found| Found.Name.eq_ignore_ascii_case(Name)))
+        .or_else(|| All.iter().position(|Found| baseName(&Found.Name).eq_ignore_ascii_case(Name)))?;
+    All.into_iter().nth(Exact)
 }
 
 pub unsafe fn structSize(Struct: usize) -> usize {

@@ -1,19 +1,76 @@
 # Changelog
 
-## 0.1.5
+## 0.1.10
 
-- UI-Manager (`science::ui`): panels and elements (rectangles, images, text, materials) with anchors, scaling, layers, rounded corners, borders, gradients, shadows, rotation, hover and click events, an in-game cursor mode and full teardown.
-- Mod images and fonts compiled by Sciencify (PNG, TTF, OTF) and loaded from the mod's bundle.
-- The console, popups and notes are drawn with the UI-Manager.
-- Mod ABI version 6.
+- The SCIENCE! installer (`science-installer`, Windows and Linux): installs, updates and removes SCIENCE! for the game and the dedicated server from the GitHub releases, so it never needs replacing itself. It finds Steam and Epic (launcher, Heroic, Legendary) installs, checks the Proton launch option and can add it to Steam, manages mods (install from `.scimod`, zip, rar, 7z or folders, every mod in an archive, on and off, remove, missing dependency warnings), installs Sciencify, and has a terminal mode. Each release carries `science-manifest.json`, the list of files the installer places.
+- Mods are identified by their `Science.toml`; the installer only accepts mods that have one. Sciencify writes `version` and `depends` into the packaged copy.
+- Sciencify: `sciencify api` writes the type file and crate other mods use to call a library (from `src/api.rs`); `sciencify version`; new projects use the SDK from GitHub at the matching tag.
+- Camera (`science::camera`): take the player's view for cutscenes or a frozen shot, keyframed paths, look at, glide, fades, hiding the HUD and locking movement and looking, and giving the view back. The debug plate's F10 key shows a short tour.
+- The SCIENCE! icon.
+- Data tables (`science::table`): read, add, replace and remove rows of any game table; struct values, arrays and row handles by field name. Changes are undone when a mod fails.
+- Players (`science::player`): give and take items, inventory, stats, limb health, money, skill XP, speed and jump multipliers, teleport, local hiding, invincibility, recipe unlocks and research.
+- Items (`science::items`): define new items from existing ones, change their text, stats, icon, model and class; remove and spawn items.
+- Recipes (`science::recipes`): add recipes with ingredients, benches, research and category; remove recipes; recipes known by default.
+- Benches (`science::benches`): recipes that need a bench with a given upgrade; bench upgrades, installed upgrades, the open bench.
+- `Science.onTables(Setup)`: table changes are made in a setup that SCIENCE! runs again whenever the game reloads a table it changed.
+- Patches now also run for blueprint functions called from other blueprints (a hook on the blueprint interpreter), not only for calls through `ProcessEvent`.
+- World (`science::world`): spawn actors, meshes and lights; move, scale, hide and destroy them; apply point damage.
+- Engine: list objects of a class, class checks, game mode and game state, delayed tasks, marking properties for replication, the object of a patched event.
+- Sandbox settings (`science::sandbox`): mods add world settings to the sandbox page (checkbox, sliders, drop-down lists); the game saves them with the world and sends them to players. Read and change any sandbox value.
+- World: `Actor::setWear` and `world::setWear` show the game's crack effect on materials made from its item material.
+- The debug plate's cube shows cracks as it takes damage, takes its health from a sandbox setting, and is replaced when you come back after breaking it.
+- World types (`science::worlds`): a mod world replaces the Facility with another map, by default the game's empty map, and builds it. Chosen with the World Type sandbox setting, in `SandboxSettings.ini` or with `-ScienceWorldType=`. SCIENCE! turns saving on, adds spawn points, the day and night manager, a sky and the crafting menu's 3D item preview.
+- Effects (`science::effects`): spawn and attach the game's particle effects, set their parameters, show them to every player; the game's break effect (debris sized to a prop, with its crash sound).
+- Sound (`science::sound`): play the game's sounds at a point, in 2D or attached, control them, let every player hear them.
+- `Server` mods also load in the game, so they run when that game hosts a world or plays singleplayer.
+- The world menus no longer offer official mods: the per-world Mods buttons are disabled, the world list hides its mods icon, and new or continued worlds start with no official mods.
+- NPCs and creatures (`science::entities`, `science::npcs`): new creature types from existing ones, changes to the game's types, blocking types, natural spawn groups, spawning, factions, targets, health; behaviours with hooks for spawn, AI ticks, spotting and losing targets, alerts, sounds heard, attacks, damage and death, and ready-made behaviours (passive, ignore players, invincible, armor, regenerate, frozen, scale, drops, break apart, lifetime).
+- Creature drops: what creature bodies give when harvested, added to or replaced, for new and existing creatures; `noLoot()` turns off loot rolled on death; `onLoot` and `onHarvest` hooks. Loot pools (`science::loot`): read and change the salvage rows behind creature drops, containers, resource nodes and scrapping.
+- Custom models (`science::models`): static meshes built in the game from OBJ files in the mod's bundle. `items::useModel` shows one in first person, third person and on dropped items; `items::useIcon` shows a mod image in inventory slots. Mods read any file of their bundle with `science::assetBytes`.
+- Players: `hotbarSlot`, `selectSlot` and `hold` pick the item in a player's hand.
+- Objects kept from the garbage collector before the game instance exists are registered with it once it does (they could be freed before).
+- Fix: field and parameter names are matched without regard to case, as the engine does. A name the engine first saw in other casing (for example `position`) was not found, so models built from files had every corner at the origin and drew nothing.
+- `science::debug` writes a line to the log file only.
+- The debug plate is a Sciencify mod now: its Debug Cube Knife (harvests like a knife) is an OBJ cube with an icon from its assets; the plate no longer smears hit marks.
+- Mod ABI version 12.
+- NPCs from code: move, follow, stop, look, speed, puppet mode (no AI), behaviour trees, melee attacks, replicated montages, body and animation swaps, parts on bones; `science::nav` for navigation queries. Entities spawned with a size are built at that size.
+- Console: `fly` and `noclip` (run again to stop), `players`, `kick`, `ban`, `unban`, `bans`, `op`, `deop`, `ops`; server operators in `SCIENCE/Ops.txt` (the host is always one), bans in `SCIENCE/Bans.txt`.
+- The server no longer fills its log with `ServerMove: TimeStamp expired` warnings.
+- Fix: skipping character creation kept the player frozen and without a HUD; it now follows the game's own order (spawn, then traits, then game input).
+- Creature death drops land on the ground when the creature dies.
+- Guns (`science::guns`): new guns from existing ones (damage, fire rate, burst, pellets, spread, range, recoil, magazine, ammunition, hitscan or projectile, sound, tracers, debuffs) and an `onFire` hook. Projectiles (`science::projectiles`): fire the game's projectiles from code, explosions, new projectile rows, `onSpawn` and `onHit` hooks.
+- Traits and professions: `character::defineTrait`, `definePhd`, `editTrait`, `editPhd`.
+- Fix: reading a name from a field that is not a name crashed the server; `getName` now returns nothing for such fields.
+- Character creation (`science::character`): skip the PhD and trait screen for new players, or start them with a given PhD and traits (the base for premade classes).
+- The debug plate skips character creation and has a joke mode (F9): a Leyak that zips around the player leaving ghosts.
+- Fix: creatures made bigger no longer fly apart when they die (their physics is rebuilt at the new size).
+- Status effects (`science::status`): give, remove and list buffs and debuffs on players and NPCs; new and changed status effect rows.
+- Engine: `enumValues`, `enumValue` and `enumName` read any game enum by name.
+- Items: armor (`armor`, `resist`, `statusWhileWorn`, `wornMesh`, `equipment`) and consumables that give or cure status effects (`givesStatus`, `curesStatus`).
+- Docs: a page on adding, changing and removing each kind of content.
+- - Blueprint struct fields can be read by their plain names (without the `_N_<id>` suffix the editor adds).
+- The debug plate registers a Debug Flat World world type, and its cube bursts into debris when it breaks.
+- Fix: the overlay could crash the client while joining a server.
 
-## 0.1.6
+## 0.1.9
 
-- Loader phase: SCIENCE! holds the game at its entry point, before the splash screen, while it reads symbols, installs hooks and registers mods.
-- Loader screen: a SCIENCE! window shows each step, the mods and their progress. `LoaderScreen=false` in `Settings.ini` turns it off.
-- New optional `Register` stage in `scienceMod!`, with `Loading.step` and `Loading.progress`.
-- Mod `Start` now runs once the engine's core is ready, on the game thread, before the title screen loads.
-- Mod ABI version 7.
+- Asset overrides: `replaceTexture` swaps a game texture for a mod image; `onAssetLoad` runs mod code when an asset loads; content packs (cooked `.pak`, `.utoc`, `.ucas`) in a mod's `content` folder are mounted above the game.
+- Sciencify copies a mod's `content` folder into builds, installs and packages.
+- The server refuses players running another SCIENCE! version; the reject card shows both versions.
+- Mods record the SCIENCE! version they were built for. Older mods still load, with a warning and a note on the loader screen.
+- SCIENCE! version numbers now match the changelog.
+- Shader textures (`ui::shaderTexture`) and a material API (`science::render`): game materials, dynamic instances, parameters, and applying them to models in the world; `engine::actorsOf` lists actors.
+
+## 0.1.8
+
+- Shaders: mods draw UI with their own HLSL pixel shaders (`panel.shader`), with `Time`, `Size`, `Screen`, `Mouse` and eight parameters.
+- Shaders are compiled in the loader phase with the system HLSL compiler and cached in `SCIENCE/ShaderCache`; errors show the file and line.
+- `Loading.shader(Name, Source)` registers a shader written in code.
+- Sciencify packs and counts `.hlsl` files, and accepts a relative `--path`.
+- Fix: UI textures, fonts and materials kept by SCIENCE! are no longer collected by the engine every 30 seconds.
+- Shader textures: `texture(Index, Image)` fills `Image0` to `Image3` with mod images or game textures; `Smooth` and `Sharp` samplers.
+- Full-screen effects: `panel.effect(Name, Shader)` runs a shader over the finished frame, reading it from `Scene`.
+- Mod ABI version 9.
 
 ## 0.1.7
 
@@ -25,14 +82,20 @@
 - `science::engine::world()` and `science::engine::consoleCommand()`.
 - Mod ABI version 8.
 
-## 0.1.8
+## 0.1.6
 
-- Shaders: mods draw UI with their own HLSL pixel shaders (`panel.shader`), with `Time`, `Size`, `Screen`, `Mouse` and eight parameters.
-- Shaders are compiled in the loader phase with the system HLSL compiler and cached in `SCIENCE/ShaderCache`; errors show the file and line.
-- `Loading.shader(Name, Source)` registers a shader written in code.
-- Sciencify packs and counts `.hlsl` files, and accepts a relative `--path`.
-- Fix: UI textures, fonts and materials kept by SCIENCE! are no longer collected by the engine every 30 seconds.
-- Mod ABI version 9.
+- Loader phase: SCIENCE! holds the game at its entry point, before the splash screen, while it reads symbols, installs hooks and registers mods.
+- Loader screen: a SCIENCE! window shows each step, the mods and their progress. `LoaderScreen=false` in `Settings.ini` turns it off.
+- New optional `Register` stage in `scienceMod!`, with `Loading.step` and `Loading.progress`.
+- Mod `Start` now runs once the engine's core is ready, on the game thread, before the title screen loads.
+- Mod ABI version 7.
+
+## 0.1.5
+
+- UI-Manager (`science::ui`): panels and elements (rectangles, images, text, materials) with anchors, scaling, layers, rounded corners, borders, gradients, shadows, rotation, hover and click events, an in-game cursor mode and full teardown.
+- Mod images and fonts compiled by Sciencify (PNG, TTF, OTF) and loaded from the mod's bundle.
+- The console, popups and notes are drawn with the UI-Manager.
+- Mod ABI version 6.
 
 ## 0.1.4
 

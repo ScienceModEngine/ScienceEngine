@@ -1,0 +1,6 @@
+[mod]
+identity = "science.debug-plate"
+name = "Debug Plate"
+side = "both"
+crate = "debug_plate"
+assets = "assets"

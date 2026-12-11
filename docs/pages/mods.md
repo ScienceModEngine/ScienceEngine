@@ -75,15 +75,21 @@ Every mod has an identity. It names the mod in logs, error popups and crash repo
 - Use `author.modname`.
 - Two mods with the same identity cannot load together.
 
+## SCIENCE! version
+
+Every mod records the version of the `science` crate it was built with. A mod built for an older SCIENCE! still loads on newer versions, with a warning in the log and a note on the loader screen: it may not work with changes made since then. Rebuild it against the current `science` crate to clear the warning.
+
 ## Side
 
 | Side | Loads on |
 | --- | --- |
 | `Client` | The game client only |
-| `Server` | The dedicated server only |
+| `Server` | The dedicated server, and the game client, where it runs when that game hosts a world or plays singleplayer |
 | `Both` | Client and server. Both ends must have it |
 
-A mod for the wrong side is skipped and listed as skipped in `mods`.
+A `Client` mod is skipped on a dedicated server and listed as skipped in `mods`.
+
+A `Server` mod also loads in the game, because a game that hosts a world or plays singleplayer is the server for that world. The same game may later join someone else's server, so check `net::isServer()` before doing server work, and keep table changes (items, recipes, settings) in `Both` mods: players joining a server do not need its `Server` mods.
 
 ## Build and install
 

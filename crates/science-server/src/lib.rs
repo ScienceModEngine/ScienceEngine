@@ -69,6 +69,14 @@ pub fn watchEvents(Owner: &str, Run: Watcher) {
     events::watch(Owner, Run);
 }
 
+pub fn activeWorldName() -> String {
+    events::activeSave(engine::currentWorld())
+}
+
+pub fn worldFolderOf(Name: &str) -> Option<std::path::PathBuf> {
+    data::folderOf(Name)
+}
+
 pub fn currentWorld() -> usize {
     engine::currentWorld()
 }

@@ -17,13 +17,14 @@ Mods are Rust DLLs. A mod can switch off, replace or extend any game event, chan
 
 ## Official mods are off
 
-SCIENCE! replaces the game's built-in mod support. Official mods (mod.io and local mods) change the same game systems SCIENCE! patches, and running both at once can break saves or crash the game. While SCIENCE! is installed, the game does not load official mods. They are not deleted. The Mods button on the title screen shows in red and opens a note that explains this.
+SCIENCE! replaces the game's built-in mod support. Official mods (mod.io and local mods) change the same game systems SCIENCE! patches, and running both at once can break saves or crash the game. While SCIENCE! is installed, the game does not load official mods. They are not deleted. The Mods button on the title screen shows in red and opens a note that explains this. In the world menus the Mods buttons are disabled, and new or continued worlds start with no official mods, so a world made with them before still opens.
 
 ## Planned
 
-- Mod list matching between server and client, and custom messages between them.
-- Custom maps.
-- Custom NPCs with custom animations.
+- Custom sounds and models from plain files (no Unreal cooking), and overriding the game's sounds, models and animations.
+- Custom maps from cooked levels, on top of the world types that exist now.
+- Custom NPCs and creatures with custom animations.
+- Armor, consumables and status effects.
 - A mod manager for installing and updating mods.
 
 ## Pages

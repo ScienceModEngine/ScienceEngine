@@ -23,7 +23,7 @@ const FromSystem: u32 = 0x1000;
 const IgnoreInserts: u32 = 0x200;
 const FailTitle: &str = "Mod failed to load";
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ModRecord {
     pub Identity: String,
     pub Name: String,
@@ -33,6 +33,7 @@ pub struct ModRecord {
     pub Loaded: bool,
     pub Problem: Option<String>,
     pub Skipped: Option<String>,
+    pub Sdk: String,
 }
 
 static Records: RwLock<Vec<ModRecord>> = RwLock::new(Vec::new());
@@ -85,7 +86,7 @@ fn validIdentity(Identity: &str) -> bool {
 }
 
 fn runsOn(Declared: Side, Running: Side) -> bool {
-    Declared == Side::Both || Declared == Running
+    Declared == Side::Both || Declared == Running || (Declared == Side::Server && Running == Side::Client)
 }
 
 fn record(Entry: ModRecord) -> ModHandle {
@@ -104,6 +105,7 @@ fn failed(Label: &str, File: &Path, Reason: String) {
         Loaded: false,
         Problem: Some(Reason.clone()),
         Skipped: None,
+        ..Default::default()
     });
     alert(Label, FailTitle, &Reason);
 }
@@ -117,6 +119,7 @@ struct Candidate {
     Declared: Side,
     Start: usize,
     Register: usize,
+    Sdk: String,
     Needs: Vec<Need>,
 }
 
@@ -196,6 +199,7 @@ fn inspect(File: &Path, Running: Side) -> Option<Candidate> {
     let StartAddress = unsafe { GetProcAddress(Library, c"scienceModStart".as_ptr() as *const u8) };
     let DependsAddress = unsafe { GetProcAddress(Library, c"scienceModDepends".as_ptr() as *const u8) };
     let RegisterAddress = unsafe { GetProcAddress(Library, c"scienceModRegister".as_ptr() as *const u8) };
+    let SdkAddress = unsafe { GetProcAddress(Library, c"scienceModSdk".as_ptr() as *const u8) };
     if InfoAddress.is_null() || StartAddress.is_null() {
         unsafe { FreeLibrary(Library) };
         failed(&Label, File, "not a SCIENCE! mod: it has no scienceModInfo/scienceModStart exports (declare it with science::scienceMod!)".to_string());
@@ -243,10 +247,26 @@ fn inspect(File: &Path, Running: Side) -> Option<Candidate> {
         unsafe { FreeLibrary(Library) };
         let Why = format!("{} mod, this is the {}", Declared.name(), Running.name());
         writeDebug(&format!("skipped {Identity} {Version}: {Why}"));
-        record(ModRecord { Identity, Name, Version, Side: Some(Declared), File: File.to_path_buf(), Loaded: false, Problem: None, Skipped: Some(Why) });
+        record(ModRecord { Identity, Name, Version, Side: Some(Declared), File: File.to_path_buf(), Loaded: false, Problem: None, Skipped: Some(Why), ..Default::default() });
         return None;
     }
-    Some(Candidate { Library: Library as usize, File: File.to_path_buf(), Identity, Name, Version, Declared, Start: StartAddress as usize, Register: RegisterAddress as usize, Needs })
+    let Sdk = if SdkAddress.is_null() {
+        String::new()
+    } else {
+        unsafe {
+            let Call: unsafe extern "C" fn() -> Text = std::mem::transmute(SdkAddress);
+            Call().read()
+        }
+    };
+    if Sdk != crate::Version {
+        let Built = if Sdk.is_empty() { "an older SCIENCE!".to_string() } else { format!("SCIENCE! {Sdk}") };
+        if versionOrder(&Sdk, crate::Version) == std::cmp::Ordering::Greater {
+            writeWarn(&format!("{Identity} was built for {Built}, newer than this SCIENCE! {}; update SCIENCE! if it misbehaves", crate::Version));
+        } else {
+            writeWarn(&format!("{Identity} was built for {Built}; it loads on SCIENCE! {}, but changes since then may break it", crate::Version));
+        }
+    }
+    Some(Candidate { Library: Library as usize, File: File.to_path_buf(), Identity, Name, Version, Declared, Start: StartAddress as usize, Register: RegisterAddress as usize, Sdk, Needs })
 }
 
 fn rejected(Entry: &Candidate, Reason: String) {
@@ -259,6 +279,7 @@ fn rejected(Entry: &Candidate, Reason: String) {
         Loaded: false,
         Problem: Some(Reason.clone()),
         Skipped: None,
+        ..Default::default()
     });
     alert(&Entry.Identity, FailTitle, &Reason);
 }
@@ -319,7 +340,7 @@ pub fn discover(ScienceDir: &Path, Running: Side) -> usize {
     for Entry in Disabled {
         unsafe { FreeLibrary(Entry.Library as *mut c_void) };
         writeDebug(&format!("skipped {}: off in LoadOrder.ini", Entry.Identity));
-        record(ModRecord { Identity: Entry.Identity, Name: Entry.Name, Version: Entry.Version, Side: Some(Entry.Declared), File: Entry.File, Loaded: false, Problem: None, Skipped: Some("off in LoadOrder.ini".to_string()) });
+        record(ModRecord { Identity: Entry.Identity, Name: Entry.Name, Version: Entry.Version, Side: Some(Entry.Declared), File: Entry.File, Loaded: false, Problem: None, Skipped: Some("off in LoadOrder.ini".to_string()), ..Default::default() });
     }
     let Candidates = Enabled;
     let Skipped: Vec<ModRecord> = records().into_iter().filter(|Entry| Entry.Skipped.is_some()).collect();
@@ -395,6 +416,7 @@ pub fn discover(ScienceDir: &Path, Running: Side) -> usize {
             Loaded: false,
             Problem: None,
             Skipped: None,
+            Sdk: Entry.Sdk.clone(),
         });
         Queue.push(Ready { Entry, Handle, Failed: false });
     }
@@ -411,6 +433,8 @@ fn screenLine(Entry: &ModRecord) -> Line {
     match (&Entry.Problem, &Entry.Skipped) {
         (Some(Problem), _) => Line::new(&Name, Problem, Mark::Failed),
         (None, Some(Why)) => Line::new(&Name, Why, Mark::Skipped),
+        _ if !Entry.Sdk.is_empty() && Entry.Sdk != crate::Version => Line::new(&Name, &format!("{} · for SCIENCE! {}", Entry.Version, Entry.Sdk), Mark::Waiting),
+        _ if Entry.Sdk.is_empty() => Line::new(&Name, &format!("{} · older SCIENCE!", Entry.Version), Mark::Waiting),
         _ => Line::new(&Name, &Entry.Version, Mark::Waiting),
     }
 }
@@ -473,6 +497,18 @@ fn registerOne(Item: &mut Ready) -> bool {
     false
 }
 
+pub fn mountContent() {
+    let Ok(Queue) = Pending.lock() else { return };
+    for (Index, Item) in Queue.iter().enumerate().filter(|(_, Item)| !Item.Failed) {
+        let Some(Folder) = Item.Entry.File.parent() else { continue };
+        let Stem = Item.Entry.File.file_stem().map(|Stem| Stem.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let InOwnFolder = Folder.file_name().map(|Name| Name.to_string_lossy().to_ascii_lowercase() == Stem).unwrap_or(false);
+        if InOwnFolder {
+            science_assets::mount(&Item.Entry.Identity, &Folder.join("content"), 1000 + Index as u32);
+        }
+    }
+}
+
 pub fn startAll() {
     let Ok(mut Queue) = Pending.lock() else { return };
     let mut Broken: Vec<String> = Queue.iter().filter(|Item| Item.Failed).map(|Item| Item.Entry.Identity.clone()).collect();
@@ -488,6 +524,7 @@ pub fn startAll() {
     }
     drop(Queue);
     shareModList();
+    crate::worlds::afterModsStarted();
     let (Loaded, FailedCount) = summary();
     writeLog(&format!("mods: {Loaded} loaded, {FailedCount} failed"));
 }
@@ -548,7 +585,16 @@ fn failMod(Item: &mut Ready, Reason: String) {
     }
     science_ui::removeOwner(&Identity);
     science_server::removeOwner(&Identity);
+    crate::worlds::removeOwner(&Identity);
     science_shader::removeOwner(&format!("mod:{Identity}:"));
+    science_assets::removeOwner(&Identity);
+    if let Ok(mut List) = TableRuns.lock() {
+        List.retain(|Item| Item.Owner != Identity);
+    }
+    let Restored = science_engine::removeTableOwner(&Identity);
+    if Restored > 0 {
+        writeWarn(&format!("undid {Restored} table change(s) made by {Identity}"));
+    }
     update(Item.Handle, |Record| Record.Problem = Some(Reason.clone()));
     crate::loader::modState(Item.Handle, Mark::Failed, &Reason);
     alert(&Identity, FailTitle, &Reason);
@@ -616,6 +662,7 @@ unsafe extern "C" fn apiLog(Mod: ModHandle, Code: u32, Message: Text) {
         abi::LevelWarn => Level::Warn,
         abi::LevelError => Level::Error,
         abi::LevelCrash => Level::Crash,
+        abi::LevelDebug => Level::Debug,
         _ => Level::Info,
     };
     write(&sourceOf(Mod), Chosen, &unsafe { Message.read() });
@@ -848,7 +895,14 @@ unsafe extern "C" fn apiLoadObject(Class: Text, Path: Text) -> usize {
     let (Class, Path) = unsafe { (Class.read(), Path.read()) };
     let ClassObject = science_engine::classByPath(&Class);
     let Found = science_engine::findObject(ClassObject, Path.trim());
-    if Found != 0 { Found } else { science_engine::loadObject(ClassObject, Path.trim()) }
+    if Found != 0 {
+        return Found;
+    }
+    let Loaded = science_engine::loadObject(ClassObject, Path.trim());
+    if science_engine::isInGameThread() {
+        flushTableSetups();
+    }
+    Loaded
 }
 
 unsafe extern "C" fn apiObjectText(Object: usize, What: u32, Out: *mut u8, Capacity: usize) -> usize {
@@ -1207,6 +1261,232 @@ unsafe extern "C" fn apiLoadingShader(Mod: ModHandle, Name: Text, Source: Text) 
     }
 }
 
+fn imageKey(Owner: &str, Reference: &str) -> String {
+    match Reference.strip_prefix("mod:") {
+        Some(Path) => format!("mod:{Owner}:{Path}"),
+        None => Reference.to_string(),
+    }
+}
+
+unsafe extern "C" fn apiAssetReplaceTexture(Mod: ModHandle, Target: Text, Image: Text) -> bool {
+    let Owner = sourceOf(Mod);
+    if crate::runningSide() == Side::Server {
+        return true;
+    }
+    science_assets::replaceTexture(&Owner, &unsafe { Target.read() }, &imageKey(&Owner, &unsafe { Image.read() }))
+}
+
+unsafe extern "C" fn apiAssetOnLoad(Mod: ModHandle, Target: Text, Run: abi::ObjectHandler, UserData: *mut c_void) -> bool {
+    let Data = Arc::new(Opaque(UserData));
+    science_assets::onLoad(&sourceOf(Mod), &unsafe { Target.read() }, Arc::new(move |Object: usize| unsafe { Run(Data.0, Object) }))
+}
+
+unsafe extern "C" fn apiObjectKeep(Object: usize, Keep: bool) -> bool {
+    if Object == 0 || crate::loader::tooEarly("keeping objects") {
+        return false;
+    }
+    if Keep { science_engine::addToRoot(Object) } else { science_engine::removeFromRoot(Object) }
+}
+
+unsafe extern "C" fn apiUiObject(Mod: ModHandle, Target: u64) -> usize {
+    science_ui::textureObject(&sourceOf(Mod), Target)
+}
+
+unsafe extern "C" fn apiImageObject(Mod: ModHandle, Image: Text) -> usize {
+    if crate::runningSide() == Side::Server || crate::loader::tooEarly("textures") {
+        return 0;
+    }
+    science_ui::imageObject(&sourceOf(Mod), &unsafe { Image.read() })
+}
+
+unsafe extern "C" fn apiPropertyInner(Struct: usize, Name: Text, Out: *mut PropertyInfo) -> usize {
+    if Struct == 0 || Out.is_null() {
+        return 0;
+    }
+    let Some(Found) = science_engine::innerOf(Struct, &unsafe { Name.read() }) else { return 0 };
+    let mut Info = PropertyInfo::empty();
+    Info.Size = Found.Size;
+    Info.BitMask = 0xFF;
+    let Bytes = Found.TypeName.as_bytes();
+    let Length = Bytes.len().min(Info.TypeName.len());
+    Info.TypeName[..Length].copy_from_slice(&Bytes[..Length]);
+    Info.TypeLength = Length as u8;
+    unsafe { *Out = Info };
+    Found.Struct
+}
+
+unsafe extern "C" fn apiCopyStruct(Struct: usize, Dest: *mut u8, Source: *const u8) {
+    unsafe { science_engine::copyStruct(Struct, Dest, Source) }
+}
+
+unsafe extern "C" fn apiArrayResize(Struct: usize, Name: Text, Container: *mut u8, Count: usize) -> *mut u8 {
+    if Struct == 0 || Container.is_null() || Count > 1 << 20 {
+        return std::ptr::null_mut();
+    }
+    unsafe { science_engine::arrayResize(Struct, &Name.read(), Container, Count) }
+}
+
+unsafe extern "C" fn apiObjectsOf(Class: usize, Out: *mut usize, Capacity: usize) -> usize {
+    if Class == 0 || crate::loader::tooEarly("listing objects") {
+        return 0;
+    }
+    let Found = science_engine::objectsOf(Class, usize::MAX);
+    if !Out.is_null() {
+        for (Index, Object) in Found.iter().take(Capacity).enumerate() {
+            unsafe { *Out.add(Index) = *Object };
+        }
+    }
+    Found.len()
+}
+
+unsafe extern "C" fn apiObjectIsA(Object: usize, Class: usize) -> bool {
+    science_engine::isA(Object, Class)
+}
+
+unsafe extern "C" fn apiTextValue(Pointer: *const u8, Out: *mut u8, Capacity: usize) -> usize {
+    if Pointer.is_null() || crate::loader::tooEarly("reading text") {
+        return 0;
+    }
+    copyOut(&unsafe { science_engine::textOf(Pointer) }, Out, Capacity)
+}
+
+unsafe extern "C" fn apiTableRowNames(Table: usize, Out: *mut u64, Capacity: usize) -> usize {
+    if Table == 0 || crate::loader::tooEarly("reading tables") {
+        return 0;
+    }
+    let Found = science_engine::rowNames(Table);
+    if !Out.is_null() {
+        for (Index, Name) in Found.iter().take(Capacity).enumerate() {
+            unsafe { *Out.add(Index) = *Name };
+        }
+    }
+    Found.len()
+}
+
+unsafe extern "C" fn apiTableRow(Table: usize, Name: u64) -> *mut u8 {
+    if Table == 0 || crate::loader::tooEarly("reading tables") {
+        return std::ptr::null_mut();
+    }
+    science_engine::findRow(Table, Name)
+}
+
+unsafe extern "C" fn apiTableAddRow(Mod: ModHandle, Table: usize, Name: u64, Row: *const u8) -> bool {
+    if Table == 0 || Row.is_null() || crate::loader::tooEarly("changing tables") {
+        return false;
+    }
+    science_engine::addRow(&sourceOf(Mod), Table, Name, Row)
+}
+
+unsafe extern "C" fn apiTableRemoveRow(Mod: ModHandle, Table: usize, Name: u64) -> bool {
+    if Table == 0 || crate::loader::tooEarly("changing tables") {
+        return false;
+    }
+    science_engine::removeRow(&sourceOf(Mod), Table, Name)
+}
+
+unsafe extern "C" fn apiCallObject(Call: CallHandle, What: u32) -> usize {
+    if Call.is_null() {
+        return 0;
+    }
+    match unsafe { &*(Call as *mut CallRef) } {
+        CallRef::Event(Event) => {
+            let Event = unsafe { &**Event };
+            match What {
+                abi::CallObjectTarget => Event.Object,
+                abi::CallObjectFunction => Event.Function,
+                abi::CallObjectParams => Event.Params,
+                _ => 0,
+            }
+        }
+        CallRef::Key(_) => 0,
+    }
+}
+
+struct TableRun {
+    Owner: String,
+    Run: Trigger,
+    Data: Arc<Opaque>,
+}
+
+static TableRuns: Mutex<Vec<TableRun>> = Mutex::new(Vec::new());
+static TableQueue: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn runTableSetup(Owner: &str) {
+    let Wanted: Vec<(Trigger, Arc<Opaque>)> = TableRuns.lock().map(|List| List.iter().filter(|Item| Item.Owner == Owner).map(|Item| (Item.Run, Item.Data.clone())).collect()).unwrap_or_default();
+    for (Run, Data) in Wanted {
+        withSource(Owner, || unsafe { Run(Data.0) });
+    }
+}
+
+pub fn flushTableSetups() -> usize {
+    let Owners: Vec<String> = TableQueue.lock().map(|mut Queue| std::mem::take(&mut *Queue)).unwrap_or_default();
+    for Owner in &Owners {
+        runTableSetup(Owner);
+    }
+    Owners.len()
+}
+
+fn tablesReloaded(Owners: Vec<String>) {
+    let Ok(mut Queue) = TableQueue.lock() else { return };
+    let Fresh = Queue.is_empty();
+    for Owner in Owners {
+        if !Queue.contains(&Owner) {
+            Queue.push(Owner);
+        }
+    }
+    drop(Queue);
+    if Fresh {
+        science_engine::runOnGameThread(|| {
+            let Owners: Vec<String> = TableQueue.lock().map(|mut Queue| std::mem::take(&mut *Queue)).unwrap_or_default();
+            for Owner in Owners {
+                runTableSetup(&Owner);
+            }
+        });
+    }
+}
+
+pub fn onTablesCore(Run: Trigger) -> bool {
+    unsafe { apiOnTables(CoreHandle, Run, std::ptr::null_mut()) }
+}
+
+unsafe extern "C" fn apiAssetBytes(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize {
+    let Some(Found) = science_ui::bundle::entry(&sourceOf(Mod), &unsafe { Path.read() }) else { return usize::MAX };
+    if !Out.is_null() {
+        unsafe { std::ptr::copy_nonoverlapping(Found.as_ptr(), Out, Found.len().min(Capacity)) };
+    }
+    Found.len()
+}
+
+unsafe extern "C" fn apiAddWorldType(Mod: ModHandle, Spec: *const abi::WorldTypeSpec, Build: Trigger, UserData: *mut c_void) -> bool {
+    if Spec.is_null() {
+        return false;
+    }
+    let Owner = sourceOf(Mod);
+    let Wanted = unsafe { &*Spec };
+    let (Key, Name, Description, Map) = unsafe { (Wanted.Key.read(), Wanted.Name.read(), Wanted.Description.read(), Wanted.Map.read()) };
+    match crate::worlds::add(&Owner, &Key, &Name, &Description, &Map, Wanted.Spawn, Wanted.Daylight, Build, UserData) {
+        Ok(()) => true,
+        Err(Problem) => {
+            write(&Owner, Level::Warn, &format!("world type: {Problem}"));
+            false
+        }
+    }
+}
+
+unsafe extern "C" fn apiOnTables(Mod: ModHandle, Run: Trigger, UserData: *mut c_void) -> bool {
+    if crate::loader::tooEarly("changing tables") {
+        return false;
+    }
+    let Owner = sourceOf(Mod);
+    science_engine::setTableRerun(tablesReloaded);
+    let Data = Arc::new(Opaque(UserData));
+    if let Ok(mut List) = TableRuns.lock() {
+        List.push(TableRun { Owner: Owner.clone(), Run, Data: Data.clone() });
+    }
+    withSource(&Owner, || unsafe { Run(Data.0) });
+    true
+}
+
 pub static ApiTable: Api = Api {
     Abi: abi::AbiVersion,
     log: apiLog,
@@ -1271,4 +1551,23 @@ pub static ApiTable: Api = Api {
     currentWorld: apiCurrentWorld,
     consoleCommand: apiConsoleCommand,
     loadingShader: apiLoadingShader,
+    assetReplaceTexture: apiAssetReplaceTexture,
+    assetOnLoad: apiAssetOnLoad,
+    objectKeep: apiObjectKeep,
+    uiObject: apiUiObject,
+    imageObject: apiImageObject,
+    propertyInner: apiPropertyInner,
+    copyStruct: apiCopyStruct,
+    arrayResize: apiArrayResize,
+    objectsOf: apiObjectsOf,
+    objectIsA: apiObjectIsA,
+    textValue: apiTextValue,
+    tableRowNames: apiTableRowNames,
+    tableRow: apiTableRow,
+    tableAddRow: apiTableAddRow,
+    tableRemoveRow: apiTableRemoveRow,
+    callObject: apiCallObject,
+    onTables: apiOnTables,
+    addWorldType: apiAddWorldType,
+    assetBytes: apiAssetBytes,
 };

@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-pub const AbiVersion: u32 = 9;
+pub const AbiVersion: u32 = 12;
 pub const MinimumAbi: u32 = 2;
 
 pub type ModHandle = usize;
@@ -10,6 +10,7 @@ pub type Trigger = unsafe extern "C" fn(UserData: *mut c_void);
 pub type ValueHandler = unsafe extern "C" fn(UserData: *mut c_void, Value: f32);
 pub type UiHandler = unsafe extern "C" fn(UserData: *mut c_void, Target: u64, Event: u32, Value: f32);
 pub type NetHandler = unsafe extern "C" fn(UserData: *mut c_void, Client: u64, Data: *const u8, Size: usize);
+pub type ObjectHandler = unsafe extern "C" fn(UserData: *mut c_void, Object: usize);
 pub type GameEventHandler = unsafe extern "C" fn(UserData: *mut c_void, Event: u32, Client: u64, Detail: Text);
 
 pub const NetStandalone: u32 = 0;
@@ -37,6 +38,9 @@ pub const ClientObjectController: u32 = 0;
 pub const ClientObjectPlayerState: u32 = 1;
 pub const ClientObjectSave: u32 = 2;
 pub const ClientFlagLocal: u32 = 0;
+pub const CallObjectTarget: u32 = 0;
+pub const CallObjectFunction: u32 = 1;
+pub const CallObjectParams: u32 = 2;
 pub const ClientFlagScience: u32 = 1;
 pub const DataWorld: u64 = 0;
 pub const ServerTextMods: u32 = 0;
@@ -46,6 +50,8 @@ pub const ElementImage: u32 = 1;
 pub const ElementText: u32 = 2;
 pub const ElementMaterial: u32 = 3;
 pub const ElementShader: u32 = 4;
+pub const ElementEffect: u32 = 5;
+pub const ElementTexture: u32 = 6;
 
 pub const PropVisible: u32 = 0;
 pub const PropPosition: u32 = 1;
@@ -79,6 +85,7 @@ pub const PropHovered: u32 = 28;
 pub const PropTextSize: u32 = 29;
 pub const PropShader: u32 = 30;
 pub const PropShaderParam: u32 = 31;
+pub const PropShaderTexture: u32 = 32;
 
 pub const AnchorTopLeft: u32 = 0;
 pub const AnchorTop: u32 = 1;
@@ -101,6 +108,7 @@ pub const LevelInfo: u32 = 0;
 pub const LevelWarn: u32 = 1;
 pub const LevelError: u32 = 2;
 pub const LevelCrash: u32 = 3;
+pub const LevelDebug: u32 = 4;
 
 pub const KindEvent: u32 = 0;
 pub const KindKey: u32 = 1;
@@ -200,6 +208,17 @@ impl Dependency {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct WorldTypeSpec {
+    pub Key: Text,
+    pub Name: Text,
+    pub Description: Text,
+    pub Map: Text,
+    pub Spawn: [f64; 3],
+    pub Daylight: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct SettingSpec {
     pub Page: u32,
     pub Kind: u32,
@@ -287,4 +306,23 @@ pub struct Api {
     pub currentWorld: unsafe extern "C" fn() -> usize,
     pub consoleCommand: unsafe extern "C" fn(Command: Text) -> bool,
     pub loadingShader: unsafe extern "C" fn(Mod: ModHandle, Name: Text, Source: Text) -> bool,
+    pub assetReplaceTexture: unsafe extern "C" fn(Mod: ModHandle, Target: Text, Image: Text) -> bool,
+    pub assetOnLoad: unsafe extern "C" fn(Mod: ModHandle, Target: Text, Run: ObjectHandler, UserData: *mut c_void) -> bool,
+    pub objectKeep: unsafe extern "C" fn(Object: usize, Keep: bool) -> bool,
+    pub uiObject: unsafe extern "C" fn(Mod: ModHandle, Target: u64) -> usize,
+    pub imageObject: unsafe extern "C" fn(Mod: ModHandle, Image: Text) -> usize,
+    pub propertyInner: unsafe extern "C" fn(Struct: usize, Name: Text, Out: *mut PropertyInfo) -> usize,
+    pub copyStruct: unsafe extern "C" fn(Struct: usize, Dest: *mut u8, Source: *const u8),
+    pub arrayResize: unsafe extern "C" fn(Struct: usize, Name: Text, Container: *mut u8, Count: usize) -> *mut u8,
+    pub objectsOf: unsafe extern "C" fn(Class: usize, Out: *mut usize, Capacity: usize) -> usize,
+    pub objectIsA: unsafe extern "C" fn(Object: usize, Class: usize) -> bool,
+    pub textValue: unsafe extern "C" fn(Pointer: *const u8, Out: *mut u8, Capacity: usize) -> usize,
+    pub tableRowNames: unsafe extern "C" fn(Table: usize, Out: *mut u64, Capacity: usize) -> usize,
+    pub tableRow: unsafe extern "C" fn(Table: usize, Name: u64) -> *mut u8,
+    pub tableAddRow: unsafe extern "C" fn(Mod: ModHandle, Table: usize, Name: u64, Row: *const u8) -> bool,
+    pub tableRemoveRow: unsafe extern "C" fn(Mod: ModHandle, Table: usize, Name: u64) -> bool,
+    pub callObject: unsafe extern "C" fn(Call: CallHandle, What: u32) -> usize,
+    pub onTables: unsafe extern "C" fn(Mod: ModHandle, Run: Trigger, UserData: *mut c_void) -> bool,
+    pub addWorldType: unsafe extern "C" fn(Mod: ModHandle, Spec: *const WorldTypeSpec, Build: Trigger, UserData: *mut c_void) -> bool,
+    pub assetBytes: unsafe extern "C" fn(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize,
 }

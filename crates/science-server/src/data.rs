@@ -125,6 +125,10 @@ pub fn remove(Owner: &str, Player: Option<&str>, Key: &str) -> bool {
     .unwrap_or(false)
 }
 
+pub fn folderOf(Name: &str) -> Option<PathBuf> {
+    worldFolder(&crate::engine::worldSavePath(Name))
+}
+
 pub fn openWorld(Name: &str) {
     let Folder = worldFolder(&crate::engine::worldSavePath(Name));
     writeDebug(&format!("save data: world {Name} in {}", Folder.as_ref().map(|Found| Found.display().to_string()).unwrap_or_else(|| "a folder not known yet".to_string())));

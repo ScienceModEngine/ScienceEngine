@@ -29,6 +29,8 @@ pub enum Kind {
     Text,
     Material,
     Shader,
+    Effect,
+    Texture,
 }
 
 #[derive(Clone)]
@@ -91,6 +93,7 @@ pub struct Element {
     pub InstanceOwned: bool,
     pub Shader: String,
     pub ShaderParams: [[f32; 4]; 8],
+    pub ShaderTextures: [String; 4],
     pub Handlers: Vec<(UiHandler, Arc<Opaque>)>,
     pub ScreenRect: [f32; 4],
     pub MeasuredText: (f32, f32),
@@ -115,6 +118,19 @@ fn colorValues(Value: Color) -> [f32; 4] {
 
 pub fn registerBundle(Owner: &str, File: &std::path::Path) -> Result<usize, String> {
     bundle::register(Owner, File)
+}
+
+pub fn textureObject(Owner: &str, Target: u64) -> usize {
+    let Found = State.lock().ok().and_then(|Model| Model.Elements.iter().find(|Item| Item.Id == Target && Item.Owner == Owner && Item.Kind == Kind::Texture).cloned());
+    let Some(Item) = Found else { return 0 };
+    match render::textureOf(Target) {
+        0 => render::drawTexture(&Item, render::screenPixels()),
+        Known => Known,
+    }
+}
+
+pub fn imageObject(Owner: &str, Image: &str) -> usize {
+    assets::texture(&resolveRef(Owner, Image), false).map(|Found| Found.Object).unwrap_or(0)
 }
 
 pub fn shaderKey(Owner: &str, Name: &str) -> String {
@@ -158,6 +174,8 @@ pub fn createElement(Owner: &str, Panel: u64, KindCode: u32, Name: &str) -> u64 
         abi::ElementText => Kind::Text,
         abi::ElementMaterial => Kind::Material,
         abi::ElementShader => Kind::Shader,
+        abi::ElementEffect => Kind::Effect,
+        abi::ElementTexture => Kind::Texture,
         _ => Kind::Rect,
     };
     let Ok(mut Model) = State.lock() else { return 0 };
@@ -198,6 +216,7 @@ pub fn createElement(Owner: &str, Panel: u64, KindCode: u32, Name: &str) -> u64 
         Material: String::new(),
         Shader: String::new(),
         ShaderParams: [[0.0; 4]; 8],
+        ShaderTextures: Default::default(),
         Scalars: Vec::new(),
         Vectors: Vec::new(),
         Textures: Vec::new(),
@@ -215,7 +234,7 @@ pub fn createElement(Owner: &str, Panel: u64, KindCode: u32, Name: &str) -> u64 
 
 fn release(Removed: Vec<Element>) {
     for Item in Removed {
-        if Item.Kind == Kind::Shader {
+        if matches!(Item.Kind, Kind::Shader | Kind::Effect | Kind::Texture) {
             science_shader::release(Item.Id);
         }
         if Item.InstanceOwned && Item.Instance != 0 && science_engine::isAlive(Item.Instance, Item.InstanceIndex) {
@@ -330,6 +349,13 @@ pub fn set(Owner: &str, Target: u64, Property: u32, Values: &[f32], Value: &str)
                 return false;
             }
             Found.ShaderParams[Index as usize] = [number(1, 0.0), number(2, 0.0), number(3, 0.0), number(4, 0.0)];
+        }
+        abi::PropShaderTexture => {
+            let Index = number(0, -1.0);
+            if !(0.0..4.0).contains(&Index) {
+                return false;
+            }
+            Found.ShaderTextures[Index as usize] = if Value.is_empty() { String::new() } else { resolveRef(Owner, Value) };
         }
         abi::PropMaterial => {
             Found.Material = Value.to_string();

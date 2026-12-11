@@ -178,6 +178,10 @@ pub fn start() {
     }
 }
 
+pub fn isOpen() -> bool {
+    withUi(|Ui| Ui.Open).unwrap_or(false)
+}
+
 pub fn toggle() {
     let Open = withUi(|Ui| {
         Ui.Open = !Ui.Open;

@@ -8,7 +8,8 @@ use science_log::{debug as writeDebug, info as writeLog, warn as writeWarn};
 use crate::engine::{consoleCommand, currentWorld, netModeOf, serverConnection};
 use crate::wire::{ModeClient, queueNetwork};
 
-const Marker: &str = "#SCIENCE:1|";
+const Marker: &str = "#SCIENCE:2|";
+const OldMarker: &str = "#SCIENCE:1|";
 const WelcomeWait: Duration = Duration::from_secs(12);
 pub const LoaderVersion: &str = env!("CARGO_PKG_VERSION");
 
@@ -163,17 +164,25 @@ fn joinProblem(Options: &str) -> Option<String> {
             Some(format!("This server uses SCIENCE! mods. Install SCIENCE! and these mods to join: {}.", Names.join(", ")))
         }
         Some(Text) => {
+            let ClientVersion = option(Options, "SciVer").unwrap_or_default();
             let Rows = compare(&Server, &decodeList(&Text));
-            if Rows.is_empty() {
+            let SameVersion = ClientVersion == LoaderVersion;
+            if Rows.is_empty() && SameVersion {
                 return None;
             }
-            let mut Message = String::from("Your SCIENCE! mods do not match this server's.");
+            let mut Message = if SameVersion {
+                String::from("Your SCIENCE! mods do not match this server's.")
+            } else {
+                format!("This server runs SCIENCE! {LoaderVersion}; you have {}. Join with the same SCIENCE! version.", if ClientVersion.is_empty() { "an older version" } else { &ClientVersion })
+            };
             for Row in &Rows {
                 Message.push('\n');
                 Message.push_str(&rowText(Row));
             }
             Message.push('\n');
             Message.push_str(Marker);
+            Message.push_str(LoaderVersion);
+            Message.push('|');
             Message.push_str(&encodeList(&Server));
             Some(Message)
         }
@@ -204,10 +213,25 @@ pub unsafe extern "system" fn approveLogin(This: usize, Out: *mut FString, Optio
 }
 
 fn takeRejection(Text: &str) -> Option<String> {
-    let At = Text.find(Marker)?;
+    let (At, ServerVersion, List) = match Text.find(Marker) {
+        Some(At) => {
+            let Rest = &Text[At + Marker.len()..];
+            let (Version, List) = Rest.split_once('|').unwrap_or((Rest, ""));
+            (At, Version.to_string(), List.to_string())
+        }
+        None => {
+            let At = Text.find(OldMarker)?;
+            (At, String::new(), Text[At + OldMarker.len()..].to_string())
+        }
+    };
     let Human = Text[..At].trim_end().to_string();
-    let Server = decodeList(&Text[At + Marker.len()..]);
-    let Rows = compare(&Server, &bothMods());
+    let Server = decodeList(&List);
+    let mut Rows = compare(&Server, &bothMods());
+    let SameVersion = ServerVersion == LoaderVersion;
+    if !SameVersion {
+        let Theirs = if ServerVersion.is_empty() { "an older version".to_string() } else { ServerVersion.clone() };
+        Rows.insert(0, RejectRow { Kind: RowKind::Version, Name: "SCIENCE!".to_string(), Detail: format!("you have {LoaderVersion}, the server has {Theirs}") });
+    }
     if let Ok(mut Last) = LastRejection.lock() {
         if Last.as_ref().map(|(Seen, When)| Seen == Text && When.elapsed() < Duration::from_secs(5)).unwrap_or(false) {
             return Some(Human);
@@ -216,7 +240,8 @@ fn takeRejection(Text: &str) -> Option<String> {
     }
     writeWarn(&format!("the server refused the join: {} mod difference(s)", Rows.len()));
     if let Some(Run) = Handler.get() {
-        Run(Rejection { Title: "Can't join this server".to_string(), Summary: "Your SCIENCE! mods do not match this server's.".to_string(), Rows });
+        let Summary = if SameVersion { "Your SCIENCE! mods do not match this server's." } else { "This server runs a different version of SCIENCE!. Both sides need the same version." };
+        Run(Rejection { Title: "Can't join this server".to_string(), Summary: Summary.to_string(), Rows });
     }
     Some(Human)
 }

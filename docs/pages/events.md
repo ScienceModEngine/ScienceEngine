@@ -4,7 +4,11 @@ Unreal runs blueprint events and many engine functions through one function, `Pr
 
 ## Which calls can be patched
 
-An event can be patched when it is started from engine code: input, button and other widget events, timers, `BeginPlay`, `Tick`, `Construct`, delegates and network calls. A blueprint function called directly from another blueprint function does not go through `ProcessEvent`, so a patch on it does not run for that call. Patch the event that starts the chain instead. Use `watch` in the console to see which events run.
+SCIENCE! hooks both ways a blueprint function runs: `ProcessEvent`, for calls that start in engine code (input, widget events, timers, `BeginPlay`, `Tick`, `Construct`, delegates, network calls), and the blueprint interpreter, for blueprint functions called from other blueprint functions. So a patch on a blueprint function runs whoever calls it.
+
+Two limits remain for calls between blueprints: a handler can read and change the parameters going in, but changing an output parameter does not reach the caller, and C++ functions called from blueprints are not patched (they are not blueprint functions). Use `watch` in the console to see which events run through `ProcessEvent`.
+
+`Event::object()` is the object the function runs on, and `paramValue(Name)` gives a struct parameter as a [value](tables.md).
 
 ## Patch modes
 

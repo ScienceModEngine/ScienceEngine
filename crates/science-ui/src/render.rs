@@ -251,18 +251,37 @@ fn drawMaterial(Target: &Canvas, Item: &mut Element, Rect: [f32; 4]) {
     Target.material(Item.Instance, X, Y, Width, Height, Item.Coords, Item.Rotation);
 }
 
-fn drawShader(Target: &Canvas, Item: &Element, Rect: [f32; 4], Alpha: f32, Mouse: Option<(f32, f32)>) {
+fn shaderConstants(Item: &Element, Rect: [f32; 4], View: (f32, f32), Opacity: f32, Mouse: Option<(f32, f32)>) -> [f32; science_shader::ConstantCount] {
+    let [X, Y, Width, Height] = Rect;
+    let mut Constants = [0.0f32; science_shader::ConstantCount];
+    let (MouseX, MouseY) = Mouse.map(|(PointX, PointY)| (PointX - X, PointY - Y)).unwrap_or((-1.0, -1.0));
+    Constants[..12].copy_from_slice(&[X, Y, Width.round(), Height.round(), Started.elapsed().as_secs_f32(), Opacity, MouseX, MouseY, View.0, View.1, 0.0, 0.0]);
+    for (Index, Values) in Item.ShaderParams.iter().enumerate() {
+        Constants[12 + Index * 4..16 + Index * 4].copy_from_slice(Values);
+    }
+    Constants
+}
+
+fn shaderTextures(Item: &Element) -> [usize; science_shader::TextureSlots] {
+    std::array::from_fn(|Index| Item.ShaderTextures.get(Index).filter(|Key| !Key.is_empty()).and_then(|Key| texture(Key, false)).map(|Found| Found.Object).unwrap_or(0))
+}
+
+fn effectOf(Item: &Element, Rect: [f32; 4], View: (f32, f32), Alpha: f32, Mouse: Option<(f32, f32)>) -> Option<science_shader::Effect> {
+    if Item.Shader.is_empty() {
+        return None;
+    }
+    let Area = if Item.Width <= 0.0 || Item.Height <= 0.0 { [0.0, 0.0, View.0, View.1] } else { Rect };
+    let Opacity = Alpha * Item.Paint.A as f32 / 255.0;
+    Some(science_shader::Effect { Shader: Item.Shader.clone(), Rect: Area, Canvas: View, Constants: shaderConstants(Item, Area, View, Opacity, Mouse), Textures: shaderTextures(Item) })
+}
+
+fn drawShader(Target: &Canvas, Item: &Element, Rect: [f32; 4], Alpha: f32, View: (f32, f32), Mouse: Option<(f32, f32)>) {
     let [X, Y, Width, Height] = Rect;
     if Item.Shader.is_empty() || Width < 1.0 || Height < 1.0 {
         return;
     }
-    let mut Constants = [0.0f32; science_shader::ConstantCount];
-    let (MouseX, MouseY) = Mouse.map(|(PointX, PointY)| (PointX - X, PointY - Y)).unwrap_or((-1.0, -1.0));
-    Constants[..8].copy_from_slice(&[X, Y, Width.round(), Height.round(), Started.elapsed().as_secs_f32(), 0.0, MouseX, MouseY]);
-    for (Index, Values) in Item.ShaderParams.iter().enumerate() {
-        Constants[8 + Index * 4..12 + Index * 4].copy_from_slice(Values);
-    }
-    let Some(Object) = science_shader::draw(Item.Id, &Item.Shader, Width.round() as u32, Height.round() as u32, Constants) else { return };
+    let Constants = shaderConstants(Item, Rect, View, 1.0, Mouse);
+    let Some(Object) = science_shader::draw(Item.Id, &Item.Shader, Width.round() as u32, Height.round() as u32, Constants, shaderTextures(Item)) else { return };
     if Item.Rotation.abs() > 0.01 {
         Target.imageRotated(Object, X, Y, Width, Height, [0.0, 0.0, 1.0, 1.0], Item.Paint.fade(Alpha), Item.Rotation);
     } else {
@@ -270,15 +289,57 @@ fn drawShader(Target: &Canvas, Item: &Element, Rect: [f32; 4], Alpha: f32, Mouse
     }
 }
 
+static Textures: Mutex<Option<std::collections::HashMap<u64, usize>>> = Mutex::new(None);
+
+pub fn textureOf(Id: u64) -> usize {
+    Textures.lock().ok().and_then(|Guard| Guard.as_ref().and_then(|Map| Map.get(&Id).copied())).unwrap_or(0)
+}
+
+fn drawTextures(View: (f32, f32)) {
+    let Wanted: Vec<Element> = match State.lock() {
+        Ok(Model) => Model.Elements.iter().filter(|Item| Item.Kind == Kind::Texture && Item.Visible && !Item.Shader.is_empty()).cloned().collect(),
+        Err(_) => return,
+    };
+    for Item in &Wanted {
+        drawTexture(Item, View);
+    }
+    let Live: Vec<u64> = Wanted.iter().map(|Item| Item.Id).collect();
+    if let Ok(mut Guard) = Textures.lock()
+        && let Some(Map) = Guard.as_mut()
+    {
+        Map.retain(|Id, _| Live.contains(Id));
+    }
+}
+
+pub fn screenPixels() -> (f32, f32) {
+    let [Width, Height, Unit] = screenUnits();
+    (Width * Unit, Height * Unit)
+}
+
+pub fn drawTexture(Item: &Element, View: (f32, f32)) -> usize {
+    let (Width, Height) = (Item.Width.max(1.0).round(), Item.Height.max(1.0).round());
+    let Constants = shaderConstants(Item, [0.0, 0.0, Width, Height], View, 1.0, None);
+    let Object = science_shader::draw(Item.Id, &Item.Shader, Width as u32, Height as u32, Constants, shaderTextures(Item)).unwrap_or(0);
+    if Object != 0
+        && let Ok(mut Guard) = Textures.lock()
+    {
+        Guard.get_or_insert_with(std::collections::HashMap::new).insert(Item.Id, Object);
+    }
+    Object
+}
+
 pub fn frame(Target: &Canvas) {
-    drawFrame(Target);
+    drawTextures(Target.size());
+    let Effects = drawFrame(Target);
+    science_shader::setEffects(Effects);
     science_shader::flush();
 }
 
-fn drawFrame(Target: &Canvas) {
+fn drawFrame(Target: &Canvas) -> Vec<science_shader::Effect> {
+    let mut Effects = Vec::new();
     let (Width, Height) = Target.size();
     if Width < 64.0 || Height < 64.0 {
-        return;
+        return Effects;
     }
     let Unit = uiScale(Height);
     if let Ok(mut Value) = Screen.lock() {
@@ -287,11 +348,11 @@ fn drawFrame(Target: &Canvas) {
     let (mut Panels, mut Elements) = match State.lock() {
         Ok(Model) => {
             if Model.Panels.iter().all(|Found| !Found.Visible) && !input::cursorActive() {
-                return;
+                return Effects;
             }
             (Model.Panels.clone(), Model.Elements.iter().filter(|Item| Model.Panels.iter().any(|Owner| Owner.Id == Item.Panel && Owner.Visible)).cloned().collect::<Vec<_>>())
         }
-        Err(_) => return,
+        Err(_) => return Effects,
     };
     Panels.sort_by_key(|Found| (Found.Layer, Found.Order));
     let mut WantsCursor = false;
@@ -310,7 +371,9 @@ fn drawFrame(Target: &Canvas) {
                 Kind::Image => drawImage(Target, Item, Rect, Found.Alpha),
                 Kind::Text => Item.MeasuredText = drawText(Target, Item, Rect, Factor, Found.Alpha),
                 Kind::Material => drawMaterial(Target, Item, Rect),
-                Kind::Shader => drawShader(Target, Item, Rect, Found.Alpha, Mouse),
+                Kind::Shader => drawShader(Target, Item, Rect, Found.Alpha, (Width, Height), Mouse),
+                Kind::Effect => Effects.extend(effectOf(Item, Rect, (Width, Height), Found.Alpha, Mouse)),
+                Kind::Texture => {}
             }
         }
     }
@@ -329,4 +392,5 @@ fn drawFrame(Target: &Canvas) {
         }
     }
     input::afterFrame(Target.Client, Width, Height, WantsCursor);
+    Effects
 }

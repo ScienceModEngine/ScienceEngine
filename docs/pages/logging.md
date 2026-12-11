@@ -3,13 +3,14 @@
 Everything goes to `SCIENCE/SCIENCE.log` and to the in-game console. Each line carries its source. For a mod the source is its identity.
 
 ```
+science::debug("recipe table has 340 rows");
 science::info("loaded 12 recipes");
 science::warn("recipe 4 has no icon");
 science::error("could not read settings");
 Science.alert("Settings missing", "using defaults");
 ```
 
-`alert` writes an error line and shows a card in the bottom right corner of the screen.
+`debug` lines go to the log file; the console shows them only after `verbose on`. `alert` writes an error line and shows a card in the bottom right corner of the screen.
 
 ## Load errors
 

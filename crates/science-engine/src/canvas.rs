@@ -199,6 +199,28 @@ static Trampoline: AtomicUsize = AtomicUsize::new(0);
 static Painter: OnceLock<fn(&Canvas)> = OnceLock::new();
 static Broken: AtomicBool = AtomicBool::new(false);
 
+static ViewportOffset: AtomicUsize = AtomicUsize::new(0);
+
+fn gameViewport() -> usize {
+    let Holder = address("GEngine");
+    if Holder == 0 {
+        return 0;
+    }
+    let Engine = unsafe { *(Holder as *const usize) };
+    if Engine == 0 {
+        return 0;
+    }
+    let mut Offset = ViewportOffset.load(Ordering::Relaxed);
+    if Offset == 0 {
+        Offset = findPropertyDeep(unsafe { classOf(Engine) }, "GameViewport").map(|Found| Found.Offset).unwrap_or(0);
+        if Offset == 0 {
+            return 0;
+        }
+        ViewportOffset.store(Offset, Ordering::Relaxed);
+    }
+    unsafe { *((Engine + Offset) as *const usize) }
+}
+
 unsafe extern "system" fn postRenderDetour(Client: usize, CanvasObject: usize) {
     let Original = Trampoline.load(Ordering::SeqCst);
     if Original != 0 {
@@ -207,8 +229,11 @@ unsafe extern "system" fn postRenderDetour(Client: usize, CanvasObject: usize) {
             Call(Client, CanvasObject);
         }
     }
+    if Client == 0 || Client != gameViewport() {
+        return;
+    }
     crate::gamethread::drainGameThread();
-    if CanvasObject == 0 || Broken.load(Ordering::Relaxed) {
+    if CanvasObject < 0x10000 || Broken.load(Ordering::Relaxed) {
         return;
     }
     let Surface = unsafe { *((CanvasObject + SurfaceOffset) as *const usize) };

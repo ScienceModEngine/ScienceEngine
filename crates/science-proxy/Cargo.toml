@@ -19,3 +19,4 @@ science-ui = { path = "../science-ui" }
 science-loadscreen = { path = "../science-loadscreen" }
 science-server = { path = "../science-server" }
 science-shader = { path = "../science-shader" }
+science-assets = { path = "../science-assets" }

@@ -1,9 +1,32 @@
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
 
+pub const SdkVersion: &str = env!("CARGO_PKG_VERSION");
+
 pub mod abi;
+pub mod camera;
+pub mod effects;
+pub mod entities;
 pub mod engine;
+pub mod guns;
 mod game;
+pub mod nav;
 pub mod net;
+pub mod npcs;
+pub mod render;
+pub mod table;
+pub mod player;
+pub mod projectiles;
+pub mod items;
+pub mod loot;
+pub mod models;
+pub mod recipes;
+pub mod benches;
+pub mod character;
+pub mod sandbox;
+pub mod sound;
+pub mod status;
+pub mod world;
+pub mod worlds;
 pub mod ui;
 mod keys;
 
@@ -323,6 +346,33 @@ impl Event {
         readField(self.Call, abi::FieldSource)
     }
 
+    pub fn object(&self) -> Option<engine::Object> {
+        let Found = link().map(|Link| unsafe { (Link.Table.callObject)(self.Call, abi::CallObjectTarget) }).unwrap_or(0);
+        if Found == 0 { None } else { Some(engine::Object(Found)) }
+    }
+
+    pub fn function(&self) -> Option<engine::Function> {
+        let Found = link().map(|Link| unsafe { (Link.Table.callObject)(self.Call, abi::CallObjectFunction) }).unwrap_or(0);
+        if Found == 0 { None } else { Some(engine::Function(Found)) }
+    }
+
+    pub fn paramValue(&self, Name: &str) -> Option<table::Value> {
+        let Function = self.function()?;
+        let Nested = table::inner(Function.0, Name)?.Struct?;
+        let (Pointer, _) = self.paramPointer(Name)?;
+        Some(unsafe { table::Value::at(Nested, Pointer) })
+    }
+
+    pub fn paramList(&self, Name: &str) -> Option<table::List> {
+        let Function = self.function()?;
+        let Link = link()?;
+        let Params = unsafe { (Link.Table.callObject)(self.Call, abi::CallObjectParams) };
+        if Params == 0 {
+            return None;
+        }
+        table::List::inStruct(Function.0, Name, Params as *mut u8)
+    }
+
     pub fn paramPointer(&self, Name: &str) -> Option<(*mut u8, usize)> {
         let Link = link()?;
         let mut Size = 0usize;
@@ -441,6 +491,10 @@ fn logAt(Level: u32, Message: &str) {
     }
 }
 
+pub fn debug(Message: &str) {
+    logAt(abi::LevelDebug, Message);
+}
+
 pub fn info(Message: &str) {
     logAt(abi::LevelInfo, Message);
 }
@@ -539,6 +593,13 @@ impl Mod {
         self.extendEvent(Action::AnyPattern, Handler)
     }
 
+    pub fn onTables(&self, Setup: impl Fn() + Send + Sync + 'static) -> bool {
+        let Some(Link) = link() else { return false };
+        let Boxed: Box<dyn Fn() + Send + Sync> = Box::new(Setup);
+        let UserData = Box::into_raw(Box::new(Boxed)) as *mut c_void;
+        unsafe { (Link.Table.onTables)(self.Handle, runTrigger, UserData) }
+    }
+
     pub fn keybind(&self, Name: &str, Default: &str, Handler: impl Fn() + Send + Sync + 'static) -> bool {
         self.keybindIn("", Name, Default, Handler)
     }
@@ -597,6 +658,17 @@ fn installPanicHook() {
 }
 
 #[doc(hidden)]
+pub fn assetBytes(Path: &str) -> Option<Vec<u8>> {
+    let Link = link()?;
+    let Size = unsafe { (Link.Table.assetBytes)(Link.Handle, Text::from(Path), std::ptr::null_mut(), 0) };
+    if Size == usize::MAX {
+        return None;
+    }
+    let mut Bytes = vec![0u8; Size];
+    unsafe { (Link.Table.assetBytes)(Link.Handle, Text::from(Path), Bytes.as_mut_ptr(), Size) };
+    Some(Bytes)
+}
+
 pub fn linkLoader(Table: &'static Api, Handle: ModHandle) {
     let _ = Linked.set(Link { Table, Handle });
 }
@@ -685,6 +757,11 @@ macro_rules! scienceMod {
                 Version: $crate::abi::Text::from(env!("CARGO_PKG_VERSION")),
                 Side: $crate::Side::$Side.code(),
             }
+        }
+
+        #[unsafe(no_mangle)]
+        pub extern "C" fn scienceModSdk() -> $crate::abi::Text {
+            $crate::abi::Text::from($crate::SdkVersion)
         }
 
         #[unsafe(no_mangle)]

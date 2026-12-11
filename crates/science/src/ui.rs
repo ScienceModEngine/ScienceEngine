@@ -29,7 +29,7 @@ impl Color {
         Color { R: self.R, G: self.G, B: self.B, A }
     }
 
-    fn values(self) -> [f32; 4] {
+    pub(crate) fn values(self) -> [f32; 4] {
         [self.R, self.G, self.B, self.A]
     }
 }
@@ -106,7 +106,7 @@ pub enum Image<'a> {
 }
 
 impl Image<'_> {
-    fn reference(self) -> String {
+    pub(crate) fn reference(self) -> String {
         match self {
             Image::Game(Path) => Path.to_string(),
             Image::Mod(Path) => format!("mod:{Path}"),
@@ -255,6 +255,10 @@ impl Panel {
 
     pub fn shader(self, Name: &str, Shader: &str) -> Element {
         create(self.0, abi::ElementShader, Name).shader(Shader)
+    }
+
+    pub fn effect(self, Name: &str, Shader: &str) -> Element {
+        create(self.0, abi::ElementEffect, Name).shader(Shader).bounds(0.0, 0.0, 0.0, 0.0)
     }
 
     pub fn destroy(self) {
@@ -442,6 +446,21 @@ impl Element {
         self.param(Index, Value.values())
     }
 
+    pub fn texture(self, Index: usize, Source: Image) -> Element {
+        set(self.0, abi::PropShaderTexture, &[Index as f32], &Source.reference());
+        self
+    }
+
+    pub fn noTexture(self, Index: usize) -> Element {
+        set(self.0, abi::PropShaderTexture, &[Index as f32], "");
+        self
+    }
+
+    pub fn textureObject(self) -> Option<crate::engine::Object> {
+        let Found = link().map(|Link| unsafe { (Link.Table.uiObject)(Link.Handle, self.0) }).unwrap_or(0);
+        if Found == 0 { None } else { Some(crate::engine::Object(Found)) }
+    }
+
     pub fn isHovered(self) -> bool {
         get(self.0, abi::PropHovered).first().map(|Value| *Value >= 0.5).unwrap_or(false)
     }
@@ -456,4 +475,11 @@ impl Element {
             unsafe { (Link.Table.uiDestroy)(Link.Handle, self.0) };
         }
     }
+}
+
+static TexturePanel: std::sync::OnceLock<Panel> = std::sync::OnceLock::new();
+
+pub fn shaderTexture(Name: &str, Shader: &str, Width: u32, Height: u32) -> Element {
+    let Holder = *TexturePanel.get_or_init(|| panel("science-shader-textures"));
+    create(Holder.0, abi::ElementTexture, Name).shader(Shader).size(Width as f32, Height as f32)
 }

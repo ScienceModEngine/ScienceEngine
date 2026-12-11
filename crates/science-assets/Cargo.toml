@@ -1,0 +1,10 @@
+[package]
+name = "science-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+science-log = { path = "../science-log" }
+science-engine = { path = "../science-engine" }
+science-ui = { path = "../science-ui" }

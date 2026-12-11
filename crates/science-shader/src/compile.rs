@@ -19,7 +19,15 @@ const OptimizationLevel3: u32 = 1 << 15;
 const PixelTarget: &str = "ps_5_0";
 const VertexTarget: &str = "vs_5_0";
 
-pub const Prelude: &str = "cbuffer ScienceConstants : register(b0) { float2 Screen; float2 Size; float Time; float ScienceReserved; float2 Mouse; float4 Params[8]; }; ";
+pub const Prelude: &str = "cbuffer ScienceConstants : register(b0) { float2 Screen; float2 Size; float Time; float Opacity; float2 Mouse; float2 View; float2 ScienceSpare; float4 Params[8]; }; Texture2D Image0 : register(t0); Texture2D Image1 : register(t1); Texture2D Image2 : register(t2); Texture2D Image3 : register(t3); Texture2D Scene : register(t4); SamplerState Smooth : register(s0); SamplerState Sharp : register(s1); float2 ScreenUV(float2 UV) { return (Screen + UV * Size) / max(View, float2(1.0, 1.0)); } ";
+
+const Wrapper: &str = "
+float4 ScienceMain(float2 UV : TEXCOORD0) : SV_Target
+{
+    float4 ScienceColor = main(UV);
+    return float4(ScienceColor.rgb, ScienceColor.a * Opacity);
+}
+";
 
 const VertexSource: &str = "struct ScienceVertex
 {
@@ -78,13 +86,13 @@ fn cacheFile(Hash: u64) -> Option<PathBuf> {
     Some(science_log::logFolder()?.join("ShaderCache").join(format!("{Hash:016x}.cso")))
 }
 
-fn compileText(Source: &str, Name: &str, Target: &str) -> Result<Vec<u8>, String> {
-    let Hash = fingerprint(&[Target, Source]);
+fn compileText(Source: &str, Name: &str, EntryName: &str, Target: &str) -> Result<Vec<u8>, String> {
+    let Hash = fingerprint(&[EntryName, Target, Source]);
     if let Some(Bytes) = cacheFile(Hash).and_then(|File| std::fs::read(File).ok()).filter(|Bytes| !Bytes.is_empty()) {
         return Ok(Bytes);
     }
     let Compile = compiler().ok_or("the HLSL compiler (d3dcompiler_47.dll) is not available")?;
-    let (Label, Entry, Profile) = (CString::new(Name).unwrap_or_default(), c"main", CString::new(Target).unwrap_or_default());
+    let (Label, Entry, Profile) = (CString::new(Name).unwrap_or_default(), CString::new(EntryName).unwrap_or_default(), CString::new(Target).unwrap_or_default());
     let (mut Code, mut Errors): (*mut c_void, *mut c_void) = (std::ptr::null_mut(), std::ptr::null_mut());
     let Result = unsafe {
         Compile(
@@ -119,8 +127,8 @@ fn compileText(Source: &str, Name: &str, Target: &str) -> Result<Vec<u8>, String
 }
 
 pub fn register(Key: &str, Source: &str) -> Result<usize, String> {
-    let Full = format!("{Prelude}{Source}");
-    let Bytecode = compileText(&Full, Key, PixelTarget)?;
+    let Full = format!("{Prelude}{Source}\n{Wrapper}");
+    let Bytecode = compileText(&Full, Key, "ScienceMain", PixelTarget)?;
     let Size = Bytecode.len();
     if let Ok(mut Guard) = Compiled.lock() {
         Guard.get_or_insert_with(HashMap::new).insert(Key.to_string(), Arc::new(Bytecode));
@@ -134,7 +142,7 @@ pub fn pixel(Key: &str) -> Option<Arc<Vec<u8>>> {
 
 pub fn vertex() -> Option<Arc<Vec<u8>>> {
     Vertex
-        .get_or_init(|| match compileText(VertexSource, "SCIENCE! vertex shader", VertexTarget) {
+        .get_or_init(|| match compileText(VertexSource, "SCIENCE! vertex shader", "main", VertexTarget) {
             Ok(Bytes) => Some(Arc::new(Bytes)),
             Err(Problem) => {
                 writeWarn(&format!("shaders: the built-in vertex shader did not compile: {Problem}"));

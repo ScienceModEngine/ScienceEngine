@@ -7,14 +7,14 @@ use science_log::{debug as writeDebug, warn as writeWarn};
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
-use crate::gpu::{ConstantCount, Draw, Gpu, nativeResource, viewFormat};
+use crate::gpu::{ConstantCount, Draw, EffectDraw, Gpu, TextureSlots, nativeResource, viewFormat};
 
 const TextureRhiOffset: usize = 0x10;
 const SettleTime: Duration = Duration::from_millis(150);
 const IdleTime: Duration = Duration::from_secs(3);
 const MaxSide: u32 = 2048;
 const RenameFlags: u32 = 0x0004 | 0x0010 | 0x0080;
-const FormatRgba8: u8 = 2;
+const FormatRgba8Srgb: u8 = 3;
 
 struct Target {
     Object: usize,
@@ -38,6 +38,15 @@ struct Pending {
     Target: u64,
     Shader: String,
     Constants: [f32; ConstantCount],
+    Inputs: [Option<ID3D12Resource>; TextureSlots],
+}
+
+pub struct Effect {
+    pub Shader: String,
+    pub Rect: [f32; 4],
+    pub Canvas: (f32, f32),
+    pub Constants: [f32; ConstantCount],
+    pub Textures: [usize; TextureSlots],
 }
 
 #[derive(Default)]
@@ -46,6 +55,7 @@ struct Shared {
     Failed: Option<String>,
     Targets: HashMap<u64, Target>,
     Pending: Vec<Pending>,
+    Effects: Vec<EffectDraw>,
     Created: u64,
 }
 
@@ -66,7 +76,7 @@ fn createTarget(Width: u32, Height: u32, Serial: u64) -> usize {
         Block.setPointer("WorldContextObject", World);
         Block.setInt("Width", Width as i32);
         Block.setInt("Height", Height as i32);
-        Block.setByte("Format", FormatRgba8);
+        Block.setByte("Format", FormatRgba8Srgb);
         Block.setColor("ClearColor", [0.0, 0.0, 0.0, 0.0]);
     })
     .map(|mut Block| Block.getPointer("ReturnValue"))
@@ -124,6 +134,21 @@ fn resolve(Found: &mut Target, Gpu: &mut Gpu) {
     Found.Resource = Some(Native);
 }
 
+fn nativeOf(Object: usize) -> Option<ID3D12Resource> {
+    if Object == 0 {
+        return None;
+    }
+    let Resource = textureResource(Object);
+    if Resource == 0 {
+        return None;
+    }
+    nativeResource(unsafe { *((Resource + TextureRhiOffset) as *const usize) })
+}
+
+fn inputsOf(Textures: [usize; TextureSlots]) -> [Option<ID3D12Resource>; TextureSlots] {
+    Textures.map(nativeOf)
+}
+
 fn ensureGpu(Current: &mut Shared) -> bool {
     if Current.Gpu.is_some() {
         return true;
@@ -144,7 +169,7 @@ fn ensureGpu(Current: &mut Shared) -> bool {
     }
 }
 
-pub fn draw(Id: u64, Shader: &str, Width: u32, Height: u32, Constants: [f32; ConstantCount]) -> Option<usize> {
+pub fn draw(Id: u64, Shader: &str, Width: u32, Height: u32, Constants: [f32; ConstantCount], Textures: [usize; TextureSlots]) -> Option<usize> {
     let (Width, Height) = (Width.clamp(1, MaxSide), Height.clamp(1, MaxSide));
     let mut Guard = State.lock().ok()?;
     let Current = Guard.get_or_insert_with(Shared::default);
@@ -173,7 +198,7 @@ pub fn draw(Id: u64, Shader: &str, Width: u32, Height: u32, Constants: [f32; Con
     Found.Used = Instant::now();
     resolve(Found, Gpu);
     if Found.Resource.is_some() && crate::compile::pixel(Shader).is_some() {
-        Current.Pending.push(Pending { Target: Id, Shader: Shader.to_string(), Constants });
+        Current.Pending.push(Pending { Target: Id, Shader: Shader.to_string(), Constants, Inputs: inputsOf(Textures) });
     }
     Some(Found.Object)
 }
@@ -195,7 +220,7 @@ pub fn flush() {
         .into_iter()
         .filter_map(|Item| {
             let Found = Current.Targets.get(&Item.Target)?;
-            Some(Draw { Resource: Found.Resource.clone()?, Rtv: Found.Rtv?, Format: Found.Format, Width: Found.Width, Height: Found.Height, Shader: Item.Shader, Constants: Item.Constants })
+            Some(Draw { Resource: Found.Resource.clone()?, Rtv: Found.Rtv?, Format: Found.Format, Width: Found.Width, Height: Found.Height, Shader: Item.Shader, Constants: Item.Constants, Inputs: Item.Inputs })
         })
         .collect();
     if let Some(Gpu) = Current.Gpu.as_mut() {
@@ -208,6 +233,47 @@ pub fn release(Id: u64) {
     let Some(Current) = Guard.as_mut() else { return };
     if let Some(Old) = Current.Targets.remove(&Id) {
         dropTarget(Old, Current.Gpu.as_mut());
+    }
+}
+
+pub fn setEffects(List: Vec<Effect>) {
+    let Wanted = !List.is_empty();
+    let Ok(mut Guard) = State.lock() else { return };
+    if !Wanted && Guard.as_ref().map(|Current| Current.Effects.is_empty()).unwrap_or(true) {
+        crate::effects::setActive(false);
+        return;
+    }
+    let Current = Guard.get_or_insert_with(Shared::default);
+    if Wanted && !ensureGpu(Current) {
+        return;
+    }
+    Current.Effects = List
+        .into_iter()
+        .filter(|Item| crate::compile::pixel(&Item.Shader).is_some())
+        .map(|Item| EffectDraw { Inputs: inputsOf(Item.Textures), Shader: Item.Shader, Rect: Item.Rect, Canvas: Item.Canvas, Constants: Item.Constants })
+        .collect();
+    let Active = !Current.Effects.is_empty();
+    if Active
+        && let Some(Device) = Current.Gpu.as_ref().map(|Found| Found.Device.clone())
+    {
+        drop(Guard);
+        crate::effects::install(&Device);
+    }
+    crate::effects::setActive(Active);
+}
+
+pub fn applyEffects(Back: &ID3D12Resource) {
+    let Ok(mut Guard) = State.try_lock() else { return };
+    let Some(Current) = Guard.as_mut() else { return };
+    if Current.Effects.is_empty() {
+        return;
+    }
+    let Effects = std::mem::take(&mut Current.Effects);
+    if let Some(Gpu) = Current.Gpu.as_mut() {
+        Gpu.present(Back, &Effects);
+    }
+    if Current.Effects.is_empty() {
+        Current.Effects = Effects;
     }
 }
 

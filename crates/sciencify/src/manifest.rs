@@ -10,12 +10,23 @@ pub struct Manifest {
     pub Crate: String,
     pub Assets: String,
     pub FontSizes: String,
+    pub Content: String,
+    pub Depends: Option<Vec<String>>,
+    pub Api: String,
 }
 
 pub const FileName: &str = "Science.toml";
 
 fn unquote(Value: &str) -> String {
     Value.trim().trim_matches('"').to_string()
+}
+
+pub fn listOf(Raw: &str) -> Vec<String> {
+    Raw.trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|Item| Item.trim().trim_matches('"').to_string()).filter(|Item| !Item.is_empty()).collect()
+}
+
+pub fn dependsLine(List: &[String]) -> String {
+    format!("depends = [{}]", List.iter().map(|Item| format!("\"{Item}\"")).collect::<Vec<_>>().join(", "))
 }
 
 pub fn validIdentity(Identity: &str) -> bool {
@@ -27,7 +38,7 @@ pub fn validIdentity(Identity: &str) -> bool {
 pub fn read(Folder: &Path) -> Result<Manifest, String> {
     let PathFound = Folder.join(FileName);
     let Text = fs::read_to_string(&PathFound).map_err(|Problem| format!("{}: {Problem} (run sciencify new, or add a Science.toml)", PathFound.display()))?;
-    let mut Found = Manifest { Identity: String::new(), Name: String::new(), Version: "0.1.0".into(), Side: "client".into(), Crate: String::new(), Assets: "assets".into(), FontSizes: String::new() };
+    let mut Found = Manifest { Identity: String::new(), Name: String::new(), Version: "0.1.0".into(), Side: "client".into(), Crate: String::new(), Assets: "assets".into(), FontSizes: String::new(), Content: "content".into(), Depends: None, Api: "src/api.rs".into() };
     for Line in Text.lines().map(str::trim) {
         if Line.starts_with('#') || Line.starts_with('[') || Line.is_empty() {
             continue;
@@ -42,6 +53,9 @@ pub fn read(Folder: &Path) -> Result<Manifest, String> {
             "crate" => Found.Crate = Value,
             "assets" => Found.Assets = Value,
             "font_sizes" => Found.FontSizes = Value,
+            "content" => Found.Content = Value,
+            "api" => Found.Api = Value,
+            "depends" => Found.Depends = Some(listOf(Line.split_once('=').map(|(_, Raw)| Raw).unwrap_or(""))),
             _ => {}
         }
     }

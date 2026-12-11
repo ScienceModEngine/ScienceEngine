@@ -9,23 +9,104 @@ SCIENCE! is a single DLL placed next to the game executable. The game loads it a
 
 Both are the same DLL under a different name. It detects which executable loaded it.
 
-## Windows
+## The installer
 
-1. Install Rust from [rustup.rs](https://rustup.rs) with the default setup, including the Visual Studio C++ build tools.
-2. Run:
+The SCIENCE! installer puts the DLL in place, updates it, removes it, and installs and removes mods. Download it once from the [releases page](https://github.com/ScienceModEngine/ScienceEngine/releases/latest):
+
+| System | File |
+| --- | --- |
+| Windows | `science-installer.exe` |
+| Linux | `science-installer-linux` (make it runnable: `chmod +x science-installer-linux`) |
+
+The installer never needs updating: every time it opens it reads the list of releases from GitHub and installs what the newest one contains. The version menu at the top also offers older releases.
+
+It finds Abiotic Factor and the dedicated server in your Steam libraries, and Epic Games installs (the Epic launcher on Windows, Heroic or Legendary on Linux). For a copy somewhere else, enter its folder under "Another folder".
+
+1. Open the installer. Each install it found has a card.
+2. Press **Install** on the game's card.
+3. On Linux, follow the launch option note on the card (below).
+4. Press **Play**, or start the game as usual.
+
+**Update** installs a newer release over the old one. **Uninstall** removes the DLL; tick "also delete mods, settings and logs" to remove the `SCIENCE` folder too.
+
+### Linux launch options
+
+Proton uses its own copy of `dwmapi.dll` unless told otherwise, so the game needs a launch option:
 
 ```
-git clone https://github.com/ScienceModEngine/ScienceEngine
-cd ScienceEngine
-cargo xtask install
+WINEDLLOVERRIDES="dwmapi=n,b" %command%
 ```
 
-3. Start the game from Steam. Nothing else needs to be set.
+The installer shows whether it is set. With Steam closed, **Add it to Steam for me** writes it into Steam's settings for every Steam user on the computer (keeping any launch options already there, with a backup of the file). With Steam open, copy the line into Steam > Abiotic Factor > Properties > General > Launch Options.
 
-## Linux (Steam with Proton)
+For Heroic, open Abiotic Factor > Settings > Advanced and add the environment variable `WINEDLLOVERRIDES` with the value `dwmapi=n,b`. Windows needs nothing.
 
-1. Install Rust from [rustup.rs](https://rustup.rs), then run `rustup target add x86_64-pc-windows-gnu`.
-2. Install the MinGW cross compiler.
+### Without the window
+
+The installer also works from a terminal:
+
+```
+science-installer status
+science-installer install
+science-installer uninstall [--all]
+science-installer launch-option
+science-installer mods
+science-installer add-mod <file or folder>
+science-installer remove-mod <name>
+science-installer enable-mod <identity>
+science-installer disable-mod <identity>
+science-installer sciencify
+```
+
+Add `--server` for the dedicated server, `--game <folder>` for an install it did not find, and `--version <tag>` to pick a release.
+
+## Dedicated server
+
+There are three ways, depending on what you can run on the server machine.
+
+### The installer, on the same computer
+
+If the server runs on your own Windows or Linux computer, open the installer: the dedicated server gets its own card when it is installed through Steam. Press **Install** on it. It goes in as `dsound.dll`, because the server does not load `dwmapi.dll`.
+
+### The installer, on a server without a screen
+
+Copy `science-installer-linux` (or `science-installer.exe` for a Windows server) to the server and run:
+
+```
+./science-installer-linux install --server
+```
+
+If the server is not a Steam install, name its folder (the one with `AbioticFactorServer-Win64-Shipping.exe`, or the folder above it):
+
+```
+./science-installer-linux install --server --game /srv/abiotic-server
+```
+
+Mods are installed the same way: `./science-installer-linux add-mod my-mod.scimod --server`.
+
+### By hand, on a host where you can only upload files
+
+1. Download `science-loader.dll` from the [releases page](https://github.com/ScienceModEngine/ScienceEngine/releases/latest).
+2. Rename it to `dsound.dll`.
+3. Upload it to `AbioticFactor/Binaries/Win64/` in the server files, next to `AbioticFactorServer-Win64-Shipping.exe`.
+4. Upload mods into `AbioticFactor/Binaries/Win64/SCIENCE/Mods/`, one folder per mod with its `Science.toml` (unpack a `.scimod` with the installer on your own computer first, or use the folder `sciencify build` makes). Create the folders if they are missing.
+5. Restart the server. `SCIENCE/SCIENCE.log` appears next to the executable.
+
+A server that runs under Wine or Proton (a Linux host) also needs the environment variable `WINEDLLOVERRIDES="dsound=n,b"`; hosts running the Windows server need nothing else. See [Dedicated server](server.md) for what changes on the server.
+
+## Mods
+
+Mods come as `.scimod` packages, zip, rar or 7z archives, or mod folders. In the installer, open the Mods tab, choose the install, and drop the file on the window (or enter its path). Every mod in an archive is installed, also when they sit in subfolders.
+
+Each mod carries a `Science.toml` that names it (identity, name, version, side and the mods it needs). The installer only accepts mods that have one, so it can tell them apart, update them and check their dependencies. When a mod needs another that is not installed, it says which and asks before installing anyway.
+
+The tick box next to an installed mod turns it on or off (the `LoadOrder.ini` setting below); **Remove** deletes it.
+
+## Build from source
+
+For working on SCIENCE! itself.
+
+1. Install Rust from [rustup.rs](https://rustup.rs). On Linux also run `rustup target add x86_64-pc-windows-gnu` and install the MinGW cross compiler:
 
 | Distribution | Command |
 | --- | --- |
@@ -33,32 +114,20 @@ cargo xtask install
 | Debian, Ubuntu, Mint | `sudo apt install gcc-mingw-w64-x86-64` |
 | Fedora | `sudo dnf install mingw64-gcc` |
 
-3. Run:
+2. Run:
 
 ```
 git clone https://github.com/ScienceModEngine/ScienceEngine
 cd ScienceEngine
 cargo xtask install
+cargo xtask install --server
 ```
 
-4. In Steam, open Abiotic Factor > Properties > General > Launch Options and enter `WINEDLLOVERRIDES="dwmapi=n,b" %command%`. Proton uses its own copy of the DLL unless told otherwise.
-5. Start the game from Steam.
-
-## Dedicated server
-
-`cargo xtask install --server` installs SCIENCE! next to the server as `dsound.dll`. On Linux the server needs the launch option `WINEDLLOVERRIDES="dsound=n,b" %command%`.
+`cargo xtask uninstall` removes it again. The install command finds the game through your Steam libraries; otherwise pass `--game <folder>` or set `SCIENCE_GAME_DIR` (`SCIENCE_SERVER_DIR` for the server).
 
 ## Check that it works
 
-The Mods button on the title screen is red, and the tilde key opens the console. `cargo xtask log` prints the log.
-
-## Other locations
-
-The install command finds the game through your Steam libraries. Otherwise pass `--game <folder>` (the folder with `AbioticFactor-Win64-Shipping.exe`) or set `SCIENCE_GAME_DIR`, or `SCIENCE_SERVER_DIR` for the server.
-
-## Update
-
-Run `git pull`, then `cargo xtask install` again. On Windows close the game first.
+The Mods button on the title screen is red, and the tilde key opens the console. The log is `SCIENCE/SCIENCE.log` next to the executable.
 
 ## Files
 
@@ -67,7 +136,8 @@ SCIENCE! creates a `SCIENCE` folder next to the executable on its first run, wit
 | Path | Contents |
 | --- | --- |
 | `SCIENCE/SCIENCE.log` | The log of the current run |
-| `SCIENCE/Mods` | Mod DLLs |
+| `SCIENCE/Mods` | Installed mods, one folder each |
+| `SCIENCE/Installed.txt` | The release the installer put in, and its files |
 | `SCIENCE/Keybinds.ini` | Keybinds, editable |
 | `SCIENCE/Settings.ini` | Loader settings |
 | `SCIENCE/LoadOrder.ini` | The order mods start in, and which are on or off |
@@ -111,9 +181,4 @@ While SCIENCE! is installed, the game does not load official mods (mod.io or loc
 
 ## Remove
 
-```
-cargo xtask uninstall
-cargo xtask uninstall --server
-```
-
-Or delete the DLL. The `SCIENCE` folder is left in place.
+Press **Uninstall** in the installer, or delete the DLL. The `SCIENCE` folder is left in place unless you tick "also delete mods, settings and logs".
