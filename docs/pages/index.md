@@ -4,6 +4,10 @@ SCIENCE! is a mod loader for Abiotic Factor. It is written in Rust and runs on W
 
 Mods are Rust DLLs. A mod can switch off, replace or extend any game event, change event parameters, react to keys and game actions, and add its own keybinds.
 
+To install it, download the installer from the [latest release](https://github.com/ScienceModEngine/ScienceEngine/releases/latest); see [Install](install.md). For help, bug reports and finished mods, join the [SCIENCE! Discord](https://discord.gg/TuvdEyptJn).
+
+[![Join the SCIENCE! Discord](images/join-discord.png)](https://discord.gg/TuvdEyptJn)
+
 ## What works
 
 - Loading into the game client and the dedicated server.

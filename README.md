@@ -1,122 +1,91 @@
+<p align="center"><img src="docs/images/science-banner.png" alt="SCIENCE!, a mod loader for Abiotic Factor" width="100%"></p>
+
 # SCIENCE!
 
-A mod loader for Abiotic Factor, written in Rust. It runs on Windows, on Linux through Proton, and on the dedicated server. Mods are Rust DLLs.
+A mod loader for Abiotic Factor, written in Rust. It does what the official mod support can't do yet, and runs on Windows, on Linux through Proton, in hosted games and on the dedicated server.
 
-- Event patches: extend, override or remove any game event, with access to its parameters.
-- Keys: keybinds that show in the game's keybind settings, key and action patches.
-- Game settings: mods add sliders and checkboxes to the game's settings pages.
-- An in-game console on the tilde key, load error popups, crash reports that name the mod.
-- Mod dependencies, shared interfaces between mods, and a load order file.
-- Direct engine access for anything without a SCIENCE! feature.
-- Sciencify, a build tool for mods with compiled asset bundles.
+- World types that replace the Facility with another map.
+- NPCs and creatures with their own behaviours, loot and models; items, recipes, guns, projectiles, status effects.
+- Custom models from OBJ files, custom icons, effects and sound.
+- Camera control for cutscenes, sandbox settings, traits and PhDs.
+- Event patches on any game event or blueprint function, keybinds, game settings pages, an in-game console.
+- Networking between mods and the server, save data, server operators.
+- Sciencify, the build tool for mods, and an installer that manages SCIENCE! and your mods.
 
-While SCIENCE! is installed, the game's official mods are switched off. SCIENCE! patches the same game systems, and running both can break saves or crash the game.
+<p align="center"><a href="https://discord.gg/TuvdEyptJn"><img src="docs/images/join-discord.png" alt="Join the SCIENCE! Discord" width="100%"></a></p>
+
+Questions, bug reports and finished mods go to the [Discord](https://discord.gg/TuvdEyptJn). Everything else is in the [documentation](https://sciencemodengine.github.io/ScienceEngine/).
 
 ## Install
 
-SCIENCE! is built from source and installed as one DLL next to the game's executable. The install command finds the game through your Steam libraries.
+1. Download the installer from the [latest release](https://github.com/ScienceModEngine/ScienceEngine/releases/latest):
 
-### Windows
-
-1. Install Rust from [rustup.rs](https://rustup.rs). Accept the default setup, including the Visual Studio C++ build tools it asks for.
-2. Download SCIENCE! and install it:
-
-   ```
-   git clone https://github.com/ScienceModEngine/ScienceEngine
-   cd ScienceEngine
-   cargo xtask install
-   ```
-
-3. Start Abiotic Factor from Steam as usual.
-
-This puts `dwmapi.dll` in `steamapps\common\AbioticFactor\AbioticFactor\Binaries\Win64`. Nothing else needs to be set.
-
-### Linux (Steam with Proton)
-
-1. Install Rust from [rustup.rs](https://rustup.rs), then add the Windows target:
-
-   ```
-   rustup target add x86_64-pc-windows-gnu
-   ```
-
-2. Install the MinGW cross compiler:
-
-   | Distribution | Command |
+   | System | File |
    | --- | --- |
-   | Arch, CachyOS, Manjaro | `sudo pacman -S mingw-w64-gcc` |
-   | Debian, Ubuntu, Mint | `sudo apt install gcc-mingw-w64-x86-64` |
-   | Fedora | `sudo dnf install mingw64-gcc` |
+   | Windows | `science-installer.exe` |
+   | Linux | `science-installer-linux` (run `chmod +x science-installer-linux` first) |
 
-3. Download SCIENCE! and install it:
+2. Open it and press **Install** on the Abiotic Factor card.
+3. On Linux, the game needs the launch option `WINEDLLOVERRIDES="dwmapi=n,b" %command%`. The installer shows whether it is set and can add it to Steam for you while Steam is closed.
+4. Start the game. The Mods button on the title screen turns red, and the tilde key opens the SCIENCE! console.
 
-   ```
-   git clone https://github.com/ScienceModEngine/ScienceEngine
-   cd ScienceEngine
-   cargo xtask install
-   ```
+The installer only needs downloading once: it reads the releases from GitHub each time it opens, so it always installs the newest SCIENCE!. It also updates and uninstalls, and finds Epic Games installs as well as Steam.
 
-4. In Steam, open Abiotic Factor > Properties > General > Launch Options and enter:
+**Dedicated server:** press **Install** on the server's card, run `science-installer install --server` on a server without a screen, or upload `science-loader.dll` as `dsound.dll` to a game host. See [Install, dedicated server](https://sciencemodengine.github.io/ScienceEngine/#/install).
 
-   ```
-   WINEDLLOVERRIDES="dwmapi=n,b" %command%
-   ```
+While SCIENCE! is installed, the game's official mods are switched off. SCIENCE! patches the same game systems, and running both can break saves or crash the game. Uninstalling brings them back.
 
-   Proton uses its own copy of `dwmapi.dll` unless told otherwise. This line makes it load SCIENCE! first.
+## Mods
 
-5. Start Abiotic Factor from Steam.
-
-### Dedicated server
-
-Install with `cargo xtask install --server`. This puts SCIENCE! next to the server as `dsound.dll`. On Linux, give the server the launch option `WINEDLLOVERRIDES="dsound=n,b" %command%`.
-
-### Check that it works
-
-- The Mods button on the title screen is red.
-- The tilde key (left of 1) opens the SCIENCE! console.
-- `cargo xtask log` prints `SCIENCE/SCIENCE.log` from the game folder.
-
-### If the game is not found
-
-Pass the folder that contains `AbioticFactor-Win64-Shipping.exe`:
-
-```
-cargo xtask install --game "/path/to/AbioticFactor/Binaries/Win64"
-```
-
-Or set `SCIENCE_GAME_DIR` (`SCIENCE_SERVER_DIR` for the server) to that folder.
-
-### Update
-
-Run `git pull`, then `cargo xtask install` again. Close the game first on Windows.
-
-### Uninstall
-
-Run `cargo xtask uninstall` (add `--server` for the server), or delete `dwmapi.dll` from the game folder. On Linux, also remove the launch option. The `SCIENCE` folder with logs, settings and mods stays until you delete it. Official mods work again once SCIENCE! is removed.
+Open the installer's **Mods** tab and drop a mod on the window: `.scimod` packages, zip, rar and 7z archives (every mod inside) and mod folders all work. The tab turns mods on and off, removes them, and warns when a mod needs another one that is missing.
 
 ## Make a mod
 
+Install Sciencify from the installer's **Tools** tab, which also checks that Rust and the rest of the setup are ready. Then:
+
 ```
-cargo install --path crates/sciencify
 sciencify new my-mod --identity yourname.my-mod
 cd my-mod
 sciencify install
 ```
 
+Start with [Your first mod](https://sciencemodengine.github.io/ScienceEngine/#/mods) and [Sciencify](https://sciencemodengine.github.io/ScienceEngine/#/sciencify) in the documentation, and ask in `#mod-development` on the [Discord](https://discord.gg/TuvdEyptJn).
+
 ## Documentation
 
-The `docs` folder is the documentation site. Open `docs/index.html` through a web server, for example `python3 -m http.server` inside `docs`.
+[sciencemodengine.github.io/ScienceEngine](https://sciencemodengine.github.io/ScienceEngine/) covers installing, every part of the mod SDK, the dedicated server and how SCIENCE! works inside. The pages are also in [`docs/pages`](docs/pages).
+
+## Build from source
+
+For working on SCIENCE! itself. Install Rust from [rustup.rs](https://rustup.rs); on Linux also `rustup target add x86_64-pc-windows-gnu` and the MinGW cross compiler (`mingw-w64-gcc`, `gcc-mingw-w64-x86-64` or `mingw64-gcc`). Then:
+
+```
+git clone https://github.com/ScienceModEngine/ScienceEngine
+cd ScienceEngine
+cargo xtask install
+```
+
+`cargo xtask install --server` installs on the dedicated server, `cargo xtask uninstall` removes it, `cargo xtask log` prints the log.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `crates/science` | The mod SDK |
-| `crates/science-log` | Logging, alerts, crash attribution |
+| `crates/science-proxy` | The loader DLL |
 | `crates/science-engine` | Engine symbols, hooks, reflection, drawing |
 | `crates/science-datatype` | The patch type and the event hook |
 | `crates/science-key` | Input, keybinds, game actions |
-| `crates/science-proxy` | The loader DLL |
+| `crates/science-ui` | The UI-Manager |
+| `crates/science-server` | Networking and save data |
+| `crates/science-shader` | GPU shaders |
+| `crates/science-assets` | Asset overrides and content packs |
+| `crates/science-log` | Logging, alerts, crash attribution |
+| `crates/science-loadscreen` | The loader screen |
+| `crates/science-installer` | The installer |
 | `crates/sciencify` | The mod build tool |
 | `mods/` | Test mods |
 | `xtask` | Build and install commands |
-| `docs/` | Documentation site |
+| `docs/` | The documentation site |
+
+SCIENCE! is a community project. It is not made or endorsed by Deep Field Games.

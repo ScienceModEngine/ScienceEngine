@@ -34,6 +34,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .side a.active { color: var(--text); background: var(--raised); border-left-color: var(--accent); border-radius: 0 8px 8px 0; }
 main { padding: 48px 32px 96px; }
 article { max-width: 760px; }
+article img { max-width: 100%; height: auto; border-radius: 10px; display: block; }
 h1 { font-size: 32px; font-weight: 600; line-height: 1.25; margin: 0 0 16px; }
 h2 { font-size: 22px; font-weight: 600; line-height: 1.3; margin: 48px 0 12px; padding-top: 24px; border-top: 1px solid var(--line); }
 h3 { font-size: 17px; font-weight: 500; margin: 32px 0 8px; }
@@ -86,6 +87,7 @@ function inline(Text) {
   let Out = Text.replace(/`([^`]+)`/g, (_, Code) => { Codes.push(Code); return "\u0000" + (Codes.length - 1) + "\u0000"; });
   Out = escapeHtml(Out);
   Out = Out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  Out = Out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, Alt, Source) => '<img src="' + Source + '" alt="' + Alt + '" loading="lazy">');
   Out = Out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, Label, Target) => {
     const Local = Target.match(/^([a-z0-9-]+)\.md(#.*)?$/);
     const Href = Local ? "#/" + Local[1] : Target;
