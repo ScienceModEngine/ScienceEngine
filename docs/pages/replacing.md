@@ -160,6 +160,7 @@ Entity::of("Pest")
 - `instance()` makes a dynamic instance of a material, whose parameters can then be changed: `scalar(Name, Value)`, `vector(Name, Color)` and `texture(Name, Texture)`. The texture is `Texture::Game(Path)`, `Texture::Mod(Path)` (a mod image), `Texture::Object(Object)` or `Texture::Shader(Element)` (the output of a [shader](shaders.md) element).
 - `applyTo(Target, Slot)` puts the instance on a component, or on that slot of every mesh of an actor.
 - `world::setScalarOnMaterials(Component, Name, Value)` sets one scalar on all materials of a component.
+- `render::captureShows(Capture, Flag, Show)` turns one show flag of a scene capture on or off while it runs (`"Decals"`, `"Fog"`, `"Bloom"` and the other engine show flag names). The game's captures switch some off: the inventory character preview has no decals, for example.
 
 ```
 use science::render::{Material, Texture};

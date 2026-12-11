@@ -7,7 +7,7 @@ To swap meshes and materials on the game's actors, see [Replacing game assets](r
 ```
 use science::world::{self, Transform};
 
-let Plate = world::meshActor(world::CubeMesh, Transform::at([0.0, 0.0, 300000.0]).scaled([100.0, 100.0, 1.0]));
+let Plate = world::floor(world::CubeMesh, Transform::at([0.0, 0.0, 300000.0]).scaled([100.0, 100.0, 1.0]));
 world::pointLight([0.0, 0.0, 301200.0], 80000.0, 6000.0, [1.0, 0.97, 0.9, 1.0]);
 ```
 
@@ -18,15 +18,19 @@ world::pointLight([0.0, 0.0, 301200.0], 80000.0, 6000.0, [1.0, 0.97, 0.9, 1.0]);
 | `world::spawn(ClassPath, Transform)` | spawns an actor of a class, given by path (`/Script/Engine.StaticMeshActor`, `/Game/.../Thing.Thing_C`) |
 | `world::spawnWith(ClassPath, Transform, Prepare)` | the same, with a chance to set properties before the actor starts, as the game does with its own spawns |
 | `world::meshActor(Mesh, Transform)` | a movable static mesh; engine shapes are `CubeMesh`, `PlaneMesh`, `SphereMesh`, `CylinderMesh` |
+| `world::meshActorOf(Mesh, Transform)` | the same with a mesh object, such as a [model built from a file](models.md) |
+| `world::floor(Mesh, Transform)` | a static mesh that cannot move, for players to stand on (`floorOf` for a mesh object) |
 | `world::pointLight(Location, Intensity, Radius, Color)` | a point light |
 
 A `Transform` is a location with an optional rotation (`rotated(Pitch, Yaw, Roll)`, degrees) and scale (`scaled`). Unreal units are centimetres.
 
 Actors from classes the game replicates (pickups, breakables, deployables) are spawned on the server and appear on every player's machine. Plain meshes and lights are not replicated: spawn them on every machine, for example from a `Both` mod reacting to a [network](network.md) message.
 
+Build ground that players walk on with `world::floor`, not `meshActor`. When a player stands on something movable, the engine sends their position measured from that object. Each machine built its own copy, so the server cannot match the two. It then stops correcting the player, and the player's position on the server drifts away from where they see themselves. Things the server spawns at the player, such as the hidden actor behind held food, can then end up too far away to reach their machine, and eating or offering does nothing. A floor cannot move, so positions are sent as plain world positions.
+
 ## Actors
 
-An `Actor` has `location`, `setLocation`, `setScale`, `setHidden`, `setCollision`, `destroy`, `distanceTo` and `component(Name)` for its components. For components: `world::setMesh(Component, Mesh)`, `world::setMaterial(Component, Slot, Material)`, `world::setMobility(Component, Mobility)`.
+An `Actor` has `location`, `setLocation`, `setScale`, `setHidden`, `setCollision`, `destroy`, `distanceTo` and `component(Name)` for its components. For components: `world::setMesh(Component, Mesh)` (`setMeshObject` for a mesh object), `world::setMaterial(Component, Slot, Material)`, `world::setMobility(Component, Mobility)`.
 
 ## Damage
 

@@ -166,8 +166,14 @@ pub fn startAs(Science: &Mod, Phd: &str, Traits: &[&str]) -> PatchId {
 }
 
 pub fn skipCreation(Science: &Mod) -> PatchId {
-    Science.extendEvent(TraitScreen, |Event| {
-        if let Some(Screen) = Event.object() {
+    skipCreationWhen(Science, || true)
+}
+
+pub fn skipCreationWhen(Science: &Mod, Condition: impl Fn() -> bool + Send + Sync + 'static) -> PatchId {
+    Science.extendEvent(TraitScreen, move |Event| {
+        if Condition()
+            && let Some(Screen) = Event.object()
+        {
             takeOver(Screen, defaultPhd().unwrap_or_else(|| "NoPhD".to_string()));
         }
     })

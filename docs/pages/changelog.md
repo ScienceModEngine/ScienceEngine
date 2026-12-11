@@ -1,7 +1,41 @@
 # Changelog
 
-## Next release
+## 0.1.13
 
+- `science::modifiers`: changes to a player that can be taken back one by one. The first is `Modifier::InventorySlots`, extra backpack slots on top of what the backpack gives. See [Players](players.md#modifiers).
+- Equipment: every gear slot is supported (`items::Slot`, including both trinket slots), `ItemDefinition::slot`, `Player::equipped`, `equipment` and `isWearing`, and `player::onEquip` / `onUnequip` events.
+- Items: `interactText` (the prompt word) and `worldScale` (the size on the ground).
+- Models built from files can be used directly: `world::meshActorOf`, `world::setMeshObject` and `Npc::attachModel`.
+- Models that animate: `Npc::wearModel` puts a model file's parts on the bones they are named after, so a custom body moves with all of the creature's own animations. `science::bodies` reads skeletons and rest poses and attaches meshes to bones; `skeletonObj` writes a skeleton to model around. `models::loadParts` splits an OBJ file by group.
+- Worn gear can show a model: `items::useWornModel` puts a model on a bone while an item is worn (the debug plate's Debug Helmet is a cube model over the head).
+- Interactable structures: `science::interact` defines things players use with the interact key (prompt, outline, use on the server), with a model of your own. See [Interactable structures](interact.md).
+- Animated models: glTF files with their own skeleton, skin weights and clips are compiled by Sciencify and play in the game with `science::skinned`, bending as they animate. See [Custom models](models.md#animated-models).
+- Fix: `items::useModel` only changes items lying in the world. It also changed the hidden actor the game uses for a held or equipped item, which made custom food unusable for a few seconds and could stop it being eaten or offered.
+- Fix: material instances made with `Material::instance()` no longer disappear when the map changes (a model's texture made on the main menu showed as untextured in game).
+- `items::alwaysUsable(Item)` lets an item be used whenever it is held.
+- `render::captureShows(Capture, Flag, Show)`: turns a show flag of a scene capture on or off while it runs. See [Replacing game assets](replacing.md#materials-and-colours).
+- Fix: models built from OBJ files (`models::build`, `load`, `loadParts`) drew the engine's gray checker instead of their material. The mesh's section did not find its material slot. Custom item models, worn models and interactable structures now show their materials and textures.
+- Fix: worn face paint (`items::useWornDecal`) now shows on your own character in the inventory preview.
+- Fix: the loader checks that an object still exists before reading or calling it, so a mod that kept an object from the previous map gets nothing back instead of crashing the game.
+- `world::floor`: static meshes for players to stand on, built on every machine. See [World and actors](world.md#spawning).
+- Fix: food could not be eaten or offered in the debug flat world (left click shoved, no offer menu). The plate was a movable mesh built on each machine, so the server stopped correcting the player's position, and the held food's actor was spawned too far from the player to reach them. The plate is now a `world::floor`.
+- Item effects: `items::consumeEffect`, `onConsume`, `whileHeld`, `whileCarried`, `whileWorn` give status effects or modifiers. New modifiers `Speed`, `Jump` and `Gravity`. `status::onTick` and `status::regenerate` for effects over time. See [Items and recipes](items.md#item-effects).
+- Painting on bodies: `bodies::decal` and `items::useWornDecal` put an image on a character's skin that moves with it (face paint, tattoos). See [Custom models](models.md#painting-on-bodies).
+- Fake players: `science::bots` spawns server-run players that wear gear, hold items and walk, seen by everyone like real players. See [Players](players.md#fake-players).
+- Fix: when an inventory shrinks (a modifier removed), the items that no longer fit drop at the player's feet instead of being flung away.
+- Ideas: `Recipe::idea(Difficulty)`, `tryItems(Items)` (the extra items offered on the IDEA screen) and `unlockOnPickup`, with `Player::giveIdea` and `hasIdea`. See [Items and recipes](items.md#ideas).
+- Fix: the crafting preview showed the sky as a bright background in custom world types.
+- Fix: models built from files were black; their normals are now computed when they are built.
+- Fix: items with a mod icon (`items::useIcon`) could not be dragged in the inventory. The icon replaced the slot's icon material, which the game reads to start a drag; it now goes into that material the way the game's icons do.
+- Fix: items made by `Player::give` and `items::spawn` get full durability from their row when the game leaves them at zero (zero counts as broken).
+- Fix: `items::useModel` no longer changes the hidden logic actor of equipped gear, which could make custom gear refuse to swap or drop off.
+- Worn models (`items::useWornModel`) show in the inventory's character preview, in third person (they follow the game's switch for emotes and other third-person views) and to other players; the game's own worn mesh stays hidden after it finishes loading.
+- Fix (loader): queued game-thread tasks no longer run inside other tasks. A task that held a lock across an engine call could freeze the game.
+- Fix (loader): the game window is hooked once the engine is ready; hooking it during start-up could stall the game.
+- Fix: OBJ faces are read counter-clockwise, as Blender and other tools write them; before, such models showed inside out. `ZUp: true` files are no longer mirrored.
+- Fix: `Npc::attachPart` snaps the part to the bone's rotation as documented.
+- `character::skipCreationWhen` skips character creation only while a condition holds.
+- Debug plate (test mod): a "Debug Plate" world setting, off by default, turns the plate on for that world and skips character creation; buttons on the plate run each test (knife, hammer, cube, Leyak, camera, gear for every slot, a robot entity with a custom model, shader UI, shaded models, network ping).
 - Installer: Up and Down buttons change the mod load order; the installer can install itself as an app (Start menu or app menu, desktop shortcut) and then update itself when a newer one is released.
 - Fix: with a custom item model (`items::useModel`), other items could show the custom model after switching; the hand model now follows the hotbar slot being equipped.
 - Lifecycle events: `Science.onReady` (every mod has started), `onEngineReady` (the engine and game instance exist) and `onTitleScreen` (the main menu is up). See [Loader phase](loading.md). ABI 14.

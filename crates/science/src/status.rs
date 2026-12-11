@@ -117,3 +117,61 @@ pub fn active(Target: Object) -> Vec<String> {
 pub fn has(Target: Object, Row: &str) -> bool {
     active(Target).iter().any(|Known| Known.eq_ignore_ascii_case(Row))
 }
+
+type TickRun = std::sync::Arc<dyn Fn(crate::player::Player) + Send + Sync>;
+
+static Ticks: std::sync::Mutex<Vec<(String, TickRun)>> = std::sync::Mutex::new(Vec::new());
+static Ticking: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TickQueued: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn tick() {
+    if !crate::net::isServer() {
+        return;
+    }
+    let Runs: Vec<(String, TickRun)> = Ticks.lock().map(|List| List.iter().map(|(Row, Run)| (Row.clone(), Run.clone())).collect()).unwrap_or_default();
+    for Who in crate::player::all() {
+        let Active = active(Who.object());
+        for (Row, Run) in &Runs {
+            if Active.iter().any(|Found| Found.eq_ignore_ascii_case(Row)) {
+                Run(Who);
+            }
+        }
+    }
+}
+
+pub fn onTick(Row: &str, Run: impl Fn(crate::player::Player) + Send + Sync + 'static) {
+    use std::sync::atomic::Ordering;
+    if let Ok(mut List) = Ticks.lock() {
+        List.push((Row.to_string(), std::sync::Arc::new(Run)));
+    }
+    if Ticking.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if !TickQueued.swap(true, Ordering::AcqRel) {
+                crate::engine::runOnGameThread(|| {
+                    tick();
+                    TickQueued.store(false, Ordering::Release);
+                });
+            }
+        }
+    });
+}
+
+pub fn regenerate(Row: &str, PerSecond: f32) {
+    onTick(Row, move |Who| {
+        if !Who.isAlive() {
+            return;
+        }
+        let Wounded = crate::player::Limb::All
+            .iter()
+            .map(|Part| (*Part, Who.maxHealth(*Part) - Who.health(*Part)))
+            .filter(|(_, Missing)| *Missing > 0.0)
+            .max_by(|A, B| A.1.total_cmp(&B.1));
+        if let Some((Part, Missing)) = Wounded {
+            Who.setHealth(Part, Who.health(Part) + PerSecond.min(Missing));
+        }
+    });
+}

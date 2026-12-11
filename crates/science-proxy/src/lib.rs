@@ -262,6 +262,16 @@ fn scienceMain(OurModule: usize) {
         Log.error("the game window never appeared; keys and the console are off");
         return;
     }
+    if StartsWithEngine {
+        while !lifecycle::isEngineReady() && Waiting.elapsed() < Duration::from_secs(300) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Window = science_key::findGameWindow();
+        while Window == 0 && Waiting.elapsed() < Duration::from_secs(300) {
+            std::thread::sleep(Duration::from_millis(250));
+            Window = science_key::findGameWindow();
+        }
+    }
     match science_key::installWindowHook(Window) {
         Ok(()) => Log.debug(&format!("game window up after {:.1} s; keys hooked", Waiting.elapsed().as_secs_f64())),
         Err(Problem) => Log.error(&format!("window hook: {Problem}")),

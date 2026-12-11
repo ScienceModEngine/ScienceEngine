@@ -98,6 +98,21 @@ impl Recipe {
         self
     }
 
+    pub fn idea(mut self, Difficulty: Research) -> Self {
+        self.Research = Difficulty;
+        self
+    }
+
+    pub fn tryItems(mut self, Items: &[&str]) -> Self {
+        self.DecoyItems = Items.iter().map(|Item| Item.to_string()).collect();
+        self
+    }
+
+    pub fn unlockOnPickup(mut self, On: bool) -> Self {
+        self.UnlockByPickup = On;
+        self
+    }
+
     pub fn manualUnlock(mut self) -> Self {
         self.UnlockByPickup = false;
         self

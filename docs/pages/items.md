@@ -26,10 +26,13 @@ items::define("my_wrench", "weapon_pipe")
 | `weapon(Edit)` | weapon stats |
 | `armor(Points)`, `resist(Heat, Cold)` | armor and temperature protection when worn |
 | `statusWhileWorn(Rows)` | status effects while it is worn |
-| `wornMesh(Path)`, `equipment(Edit)` | the worn model, any other equipment field (slot, set bonus, container size) |
+| `wornMesh(Path)`, `equipment(Edit)` | the worn model, any other equipment field (set bonus, container size) |
+| `slot(Slot)` | the equipment slot it is worn in |
+| `items::useWornModel(Item, WornModel)` | a model on a bone while it is worn, in place of the worn mesh; see [worn gear](models.md#worn-gear) |
+| `interactText(Verb)`, `worldScale(Scale)` | the word in the prompt when looking at it on the ground ("Press", "Pick up"), and the size of its world model |
 | `edit(Edit)` | any field of the row |
 
-`items::remove(Name)` removes an item, and `items::spawn(Name, Location, Count)` drops one in the world (server).
+`items::remove(Name)` removes an item, and `items::spawn(Name, Location, Count)` drops one in the world (server). Items made by `spawn` and `Player::give` start at the row's full durability.
 
 A model or icon made by the mod (not a game asset) also needs `items::useModel(Item, Model)` and `items::useIcon(Item, Path)`, called once in `start`: they put it in the hand, on the ground and in the inventory slots at run time. See [custom models](models.md#items).
 
@@ -42,12 +45,49 @@ items::define("my_helmet", "armor_helmet_security")
     .map(|Item| Item.name("Lab Helmet").armor(4).resist(2, 0).statusWhileWorn(&["Buff_WellFed"]).register());
 ```
 
+Every slot is supported: `Slot::Head`, `Torso`, `Arms`, `Legs`, `Suit`, `Backpack`, `Headlamp`, `Trinket`, `Trinket2`, `Wristwatch`, `Hacker`, `Shield` and `Companion`. `slot(Slot)` moves a copied piece to another slot; a trinket made with `Slot::Trinket` or `Slot::Trinket2` fits either trinket slot, as the game's own trinkets do. `items::slotOf(Item)` reads an item's slot. To see who wears what, see [equipment](players.md#equipment).
+
+```
+items::define("my_charm", "trinket_geigercounter")
+    .map(|Item| Item.name("Lucky Charm").slot(Slot::Trinket).statusWhileWorn(&["Buff_WellFed"]).register());
+```
+
 A consumable is an item with consumable data: food and drink fill hunger and thirst, medicine gives or removes status effects:
 
 ```
 items::define("my_tonic", "bandage")
     .map(|Item| Item.name("Tonic").givesStatus(&["Buff_SteamPowered"]).curesStatus(&["Debuff_Flask_Panic"]).register());
 ```
+
+### Item effects
+
+Items can do things while a player holds, carries or wears them, or for a while after eating them. All of it runs on the server; call these once in `start` of a `Both` mod.
+
+```
+use science::items::{self, Effect};
+use science::modifiers::Modifier;
+
+items::consumeEffect("my_bread", Effect::Status("my_happy".into()), 30.0);
+items::consumeEffect("my_snack", Effect::Modifier(Modifier::Jump(2.0)), 20.0);
+items::whileCarried("my_feather", Effect::Modifier(Modifier::Gravity(0.5)));
+items::whileHeld("my_pipe", Effect::Modifier(Modifier::Speed(1.5)));
+items::whileWorn("my_boots", Effect::Status("Buff_SteamPowered".into()));
+items::onConsume("my_bread", |Who| science::info(&format!("{} ate bread", Who.name())));
+```
+
+| Call | Does |
+| --- | --- |
+| `items::consumeEffect(Item, Effect, Seconds)` | when a player finishes eating or using the item: a status effect for that long, or a modifier removed after that long |
+| `items::onConsume(Item, Run)` | your own code when a player finishes eating or using it |
+| `items::whileHeld(Item, Effect)` | while it is in the player's hand |
+| `items::whileCarried(Item, Effect)` | while it is anywhere in their inventory (backpack, hotbar or worn) |
+| `items::whileWorn(Item, Effect)` | while it is in one of their equipment slots |
+
+`items::alwaysUsable(Item)` lets players use an item whenever they hold it: it answers yes to the game's own "can this be used now" check (for example a drink whose container the game thinks is empty). The game does not refuse food or drink because a player is not hungry or thirsty.
+
+`Effect::Status(Row)` is a [status effect](status.md) row; a lasting status is given again if it runs out while the condition still holds. `Effect::Modifier(...)` is any [modifier](players.md#modifiers): `Speed`, `Jump`, `Gravity` (multipliers) or `InventorySlots`. Effects stack: two items that each halve gravity give a quarter.
+
+The debug plate's "Item effects" console lays out bread (eat it to be Happy: 1 health a second for 30 seconds), a spring snack, a feather, a lucky rock, a speed pipe and moon boots.
 
 ## Recipes
 
@@ -64,10 +104,33 @@ recipes::add(&Recipe::new("recipe_my_wrench", "my_wrench")
 
 - `needs(Item, Count)` adds an ingredient. Names of "any" groups such as `AnyPipe` work too.
 - `bench(Item)` requires a bench, by its item name. A recipe with several benches can be made at any of them; with none it is made by hand.
-- `research(Research::Medium, &[decoys])` makes players research it before crafting.
-- By default a recipe unlocks when a player has picked up every ingredient, as in the game. `manualUnlock()` turns that off.
+- `idea(Research::Medium)` makes it an idea that players invent before they can craft it (see below).
+- By default a recipe unlocks when a player has picked up every ingredient, as in the game. `unlockOnPickup(false)` (or `manualUnlock()`) turns that off.
 
 `recipes::remove(Name)` removes a recipe from the game, and `recipes::producing(Item)` lists the recipes that make an item.
+
+### Ideas
+
+An idea is a recipe a player has unlocked but must invent first, on the "IDEA" screen of the crafting menu: the screen shows a set of items to try, and the player moves the right ones into the slots.
+
+```
+recipes::add(&Recipe::new("recipe_my_charm", "my_charm")
+    .needs("scrap_metal", 2)
+    .needs("ducttape", 1)
+    .needs("knife", 1)
+    .idea(Research::Medium)
+    .tryItems(&["bandage", "weapon_pipe", "headlamp_default"])
+    .unlockOnPickup(false));
+
+Player.giveIdea("recipe_my_charm");
+```
+
+- The slots are the recipe's ingredients (`needs`); a recipe has room for four.
+- The items to try are the ingredients plus `tryItems`, shuffled.
+- `Research::Medium` and `Research::Hard` set the difficulty of the microscope step that follows; `Research::None` recipes need no inventing.
+- A player gets the idea when they have picked up every ingredient (unless `unlockOnPickup(false)`), or from `Player::giveIdea(Recipe)`. `hasIdea(Recipe)` tells whether it still waits to be invented, `finishResearch` invents it from code, and `learnRecipe` does both.
+
+The debug plate's "Idea test" console gives the Debug Charm idea.
 
 ## Benches and upgrades
 

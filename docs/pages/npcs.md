@@ -168,6 +168,8 @@ On every machine:
 | `setBody(Mesh, AnimClass)` | another skeletal mesh and animation blueprint; they must share a skeleton (humans, robots, pests and the big beasts each share one) |
 | `hideBody(Hidden)` | hides the body, which keeps animating |
 | `attachPart(Mesh, Bone, Offset, Scale)` | a static mesh fixed to a bone, for armour, heads or a whole body made of parts on a hidden skeleton |
+| `attachModel(Mesh, Bone, Offset, Scale)` | the same with a mesh object, such as a [model built from a file](models.md), as a component that goes away with the creature |
+| `wearModel(Path, Material)` | a model file in parts named after bones, each following its bone through every animation, in place of the body; see [bodies that animate](models.md#bodies-that-animate) |
 
 `science::nav` asks the navigation mesh: `nav::randomPoint(Origin, Radius)`, `nav::project(Point, Extent)`, `nav::path(From, To)`, `nav::pathLength`, `nav::available(Near)`.
 
@@ -179,4 +181,4 @@ Interactions (a prompt on the creature and code that runs when a player uses it)
 
 ## Bodies and animations
 
-A new type reuses the body, animations and sounds of its base. A different body or new animations need cooked content in a mod's content pack ([asset overrides](assets.md)); loading models and animations from plain files is planned.
+A new type reuses the body, animations and sounds of its base. `wearModel` gives it a body from a model file that moves with those animations ([bodies that animate](models.md#bodies-that-animate)). A skinned body that bends, or new animations, need cooked content in a mod's content pack ([asset overrides](assets.md)).

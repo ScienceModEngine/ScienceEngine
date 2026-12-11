@@ -908,8 +908,12 @@ unsafe extern "C" fn apiLoadObject(Class: Text, Path: Text) -> usize {
     Loaded
 }
 
+fn live(Object: usize) -> bool {
+    Object != 0 && (science_engine::address("GUObjectArray") == 0 || science_engine::objectIndex(Object).is_some())
+}
+
 unsafe extern "C" fn apiObjectText(Object: usize, What: u32, Out: *mut u8, Capacity: usize) -> usize {
-    if Object == 0 {
+    if !live(Object) {
         return 0;
     }
     let Value = match What {
@@ -921,6 +925,9 @@ unsafe extern "C" fn apiObjectText(Object: usize, What: u32, Out: *mut u8, Capac
 }
 
 unsafe extern "C" fn apiObjectLink(Object: usize, What: u32) -> usize {
+    if !live(Object) {
+        return 0;
+    }
     match What {
         abi::ObjectLinkClass => unsafe { science_engine::classOf(Object) },
         abi::ObjectLinkOuter => unsafe { science_engine::outerOf(Object) },
@@ -929,10 +936,16 @@ unsafe extern "C" fn apiObjectLink(Object: usize, What: u32) -> usize {
 }
 
 unsafe extern "C" fn apiFindFunction(Object: usize, Name: Text) -> usize {
+    if !live(Object) {
+        return 0;
+    }
     science_engine::findFunction(Object, &unsafe { Name.read() })
 }
 
 unsafe extern "C" fn apiCallFunction(Object: usize, Function: usize, Params: *mut u8) {
+    if !live(Object) || !live(Function) {
+        return;
+    }
     unsafe { science_engine::callFunction(Object, Function, Params) }
 }
 
@@ -1343,6 +1356,9 @@ unsafe extern "C" fn apiObjectsOf(Class: usize, Out: *mut usize, Capacity: usize
 }
 
 unsafe extern "C" fn apiObjectIsA(Object: usize, Class: usize) -> bool {
+    if !live(Object) {
+        return false;
+    }
     science_engine::isA(Object, Class)
 }
 

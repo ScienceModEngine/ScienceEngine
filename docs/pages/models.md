@@ -16,10 +16,12 @@ world::setMesh(Component, &Blade?.path());
 | `models::build(Name, Triangles, Material)` | from triangles you make yourself (`Corner { Position, Uv }`) |
 | `models::get(Name)` | a mesh built before |
 | `models::parseObj(Text, Options)` | the triangles of an OBJ file |
+| `models::loadParts(Path, Options, Material)` | one mesh per group (`o` or `g` line) of an OBJ file, as `(name, mesh)` |
+| `models::parseObjParts(Text, Options)` | the triangles of each group |
 
-`ObjOptions { Scale, ZUp }`: OBJ files are read in centimetres with Y up, as most tools write them; set `Scale: 100.0` for files in metres and `ZUp: true` for files already in Unreal's axes. Faces with more than three corners are split into triangles. Each face gets its own corners, so edges stay sharp; normals are worked out when the mesh is built. The mesh gets simple collision and one material slot (`Material`, or set later with `render`).
+`ObjOptions { Scale, ZUp }`: OBJ files are read in centimetres with Y up, as most tools write them; set `Scale: 100.0` for files in metres and `ZUp: true` for files written with Z up. Faces are read the usual OBJ way, counter-clockwise seen from outside (what Blender and most tools export). Faces with more than three corners are split into triangles. Each face gets its own corners, so edges stay sharp; normals are worked out when the mesh is built. The mesh gets simple collision and one material slot (`Material`, or set later with `render`).
 
-A built mesh is put on components that are already in the world: `SetStaticMesh` on a mesh component, `world::setMesh(Component, &Mesh.path())`, or `Npc::attachPart`.
+A built mesh is put on components that are already in the world: `SetStaticMesh` on a mesh component, `world::setMeshObject(Component, Mesh)`, `world::meshActorOf(Mesh, Transform)` for a new actor, or `Npc::attachModel` to give a creature a body made from the model.
 
 ## Items
 
@@ -44,6 +46,71 @@ Meshes are built on every machine (also the dedicated server, which uses them fo
 
 `ItemDefinition::iconImage(Path)` writes a mod image (PNG in the bundle) into the row as the item's icon; the recipe list uses it. `items::useIcon(Item, Path)` (once, in `start`) also puts it on every inventory and hotbar slot that holds the item (`W_InventoryItemSlot_C:UpdateSlot_UI`), whatever the row's path loaded.
 
-## Skinned models and animations
+## Bodies that animate
 
-Characters need skinned meshes and animations, which can't be built in the game yet; they come from cooked content packs ([asset overrides](assets.md)). A creature can still get a custom look from static parts on its bones (`Npc::attachPart`).
+In the game, every creature and player is a skinned mesh: its animation blueprint moves a skeleton, and each vertex of the mesh follows the bones it is weighted to, so the mesh bends. A model from a file has no skin weights, but it can still move with every one of the game's animations by riding the skeleton in parts.
+
+Split the model into groups named after the bones they should follow, and model it standing in the skeleton's rest pose. `Npc::wearModel(Path, Material)` hides the creature's own body (its skeleton keeps animating), puts each group on its bone and keeps it in the same place relative to that bone as in the rest pose. Walking, attacking and dying then move the parts like a jointed figure: right for robots, armour and anything rigid. Groups not named after a bone follow the root.
+
+```
+Entity::new("mymod_robot", "Zombie")
+    .onSpawn(|Robot| { Robot.wearModel("models/robot.obj", None); })
+    .register();
+```
+
+The rest pose is the skeleton's own pose, not the T-pose of any other tool. `science::bodies::skeletonObj(Body)` writes the skeleton of a body as an OBJ file, one small cube per bone named after it, to model around; `bodies::skeleton(Body)` lists the bones with their parents and rest poses. The human skeleton (zombies, soldiers, scientists, the players) faces +X with +Y on its right, which is x front, z right and y up in an OBJ file. The debug plate's `models/robot.obj` is an example.
+
+Bodies that bend smoothly with the game's own animations need a skeletal mesh made for the same skeleton, cooked in a content pack ([asset overrides](assets.md)), with `Npc::setBody`. A model with its own skeleton and its own animations can be used without cooking: see [animated models](#animated-models).
+
+| Call | Does |
+| --- | --- |
+| `bodies::skeleton(Body)`, `rest(Body, Bone)`, `hasBone`, `rootBone` | the bones of a skinned mesh component and their rest poses (body space) |
+| `bodies::attach(Owner, Body, Mesh, Bone, Placement, HideFromOwner)` | a mesh component on `Owner` that follows `Bone`, placed where `Placement` puts it in the rest pose |
+| `bodies::attachRelative(...)`, `remove(Part)` | the same placed relative to the bone, and taking a part off |
+| `bodies::hideSkin(Owner, Hidden)` | hides every skinned mesh of an actor (modular clothes too) |
+| `bodies::Pose` | position, rotation (quaternion) and scale, with `then` and `inverse` |
+
+## Animated models
+
+A model with its own skeleton, skin weights and animation clips, exported from Blender or any tool as glTF (`.gltf` or `.glb`), plays in the game and bends as it plays. Put the file in the mod's `assets` folder; Sciencify compiles it into the bundle (the build says how many animated models it found).
+
+```
+use science::skinned;
+
+let Blob = skinned::spawn("models/blob.glb", Transform::at([0.0, 0.0, 100.0]), None)?;
+Blob.play("Wobble", true, 1.0);
+```
+
+| Call | Does |
+| --- | --- |
+| `skinned::spawn(Path, Transform, Material)` | the model in the world, on this machine, in its rest pose |
+| `play(Clip, Loop, Speed)`, `stop()`, `playing()` | plays one of the file's clips by name, stops in the rest pose, the clip playing |
+| `setScale(Scale)`, `mesh()`, `actor()`, `destroy()` | size, the mesh component (for materials), the actor, removing it |
+| `skinned::load(Path)` | the model's data: `clips()`, `bones()`, `clipLength(Clip)` |
+
+What is read from the file: the first mesh with a skin (all its triangle primitives), positions, normals, the first UV set, up to four joints and weights per vertex, the skeleton with its rest pose and inverse bind matrices, and every animation's translation, rotation and scale tracks (linear and step; cubic spline uses its key values). Materials and textures in the file are ignored; give a material in code. glTF is Y up in metres; models arrive Z up in centimetres, with the model's front (+Z in glTF) along the actor's +X.
+
+The mesh is skinned on the processor about 60 times a second, which suits props and creatures of a few thousand vertices. It is shown on each machine separately: spawn it on every machine that should see it (for example from a [network](network.md) message), and start clips there.
+
+The debug plate's "Animated cube" console shows `models/wobble.gltf`: a column on a three-bone spine with its own Wobble and Spin clips.
+
+## Painting on bodies
+
+A decal paints an image onto whatever surface is under it, so a decal fixed to a bone shows on the skin and moves with it: on a face it follows the head and the jaw, instead of floating like a separate model. `bodies::decal(Owner, Body, Material, Bone, Placement, Size)` places one (each machine); `bodies::decalMaterial(Image)` makes a decal material from a mod image with the game's decal master. `Size` is half the box: depth, width, height in centimetres; the image faces along the placement's +X.
+
+## Worn gear
+
+Worn armour is skinned too: the game puts the row's `WorldSkeletalMesh` on the player's body for that slot. `items::useWornModel` shows a model on a bone instead, on every machine, while the item is worn:
+
+```
+items::useWornModel("my_helmet", items::WornModel {
+    Model: world::CubeMesh.to_string(),
+    Bone: "head".to_string(),
+    Offset: [2.0, 0.0, 11.0],
+    Scale: [0.3; 3],
+});
+```
+
+`items::useWornDecal(Item, WornDecal { Image, Bone, Offset, Size, Turn })` paints an image on the body instead, while the item is worn: face paint, tattoos, badges. The debug plate's Debug Face Paint is one. Your own head is hidden from you in first person, so you see your own paint in the inventory's character preview: SCIENCE! turns decals on for your preview while you wear one (the game's preview leaves them off).
+
+`Model` is a game or engine mesh path, or a model file in the mod. `Offset` is from the bone's rest position, in body space (centimetres; x front, y right, z up on the human skeleton). The slot's own worn mesh is hidden while the model shows (also after the game finishes loading it), and comes back when the item is taken off. The model follows the same visibility rules as the game's gear (your own player does not see it in first person; other players do), it shows in the inventory's character preview, and the preview is taken again after each change. For the item itself (on the ground, in the hand, the icon), use `useModel` and `useIcon` with the same model.

@@ -14,6 +14,7 @@ const OverrideRootScale: u8 = 0;
 const AdjustIfPossible: u8 = 2;
 const DefaultScale: u8 = 2;
 const Movable: u8 = 2;
+const Fixed: u8 = 0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Transform {
@@ -100,11 +101,25 @@ pub(crate) fn spawnOwned(ClassPath: &str, Place: Transform, Collision: u8, Scale
 }
 
 pub fn meshActor(Mesh: &str, Place: Transform) -> Option<Actor> {
+    meshActorOf(Object::load("/Script/Engine.StaticMesh", Mesh)?, Place)
+}
+
+pub fn meshActorOf(Mesh: Object, Place: Transform) -> Option<Actor> {
     let Found = spawn(StaticMeshActorClass, Place)?;
     let Component = Found.component("StaticMeshComponent")?;
     setMobility(Component, Movable);
-    setMesh(Component, Mesh);
+    setMeshObject(Component, Mesh);
     Found.setScale(Place.Scale);
+    Some(Found)
+}
+
+pub fn floor(Mesh: &str, Place: Transform) -> Option<Actor> {
+    floorOf(Object::load("/Script/Engine.StaticMesh", Mesh)?, Place)
+}
+
+pub fn floorOf(Mesh: Object, Place: Transform) -> Option<Actor> {
+    let Found = meshActorOf(Mesh, Place)?;
+    setMobility(Found.component("StaticMeshComponent")?, Fixed);
     Some(Found)
 }
 
@@ -134,10 +149,13 @@ pub fn setMobility(Component: Object, Mobility: u8) -> bool {
 }
 
 pub fn setMesh(Component: Object, Mesh: &str) -> bool {
-    let Some(Found) = Object::load("/Script/Engine.StaticMesh", Mesh) else { return false };
+    Object::load("/Script/Engine.StaticMesh", Mesh).is_some_and(|Found| setMeshObject(Component, Found))
+}
+
+pub fn setMeshObject(Component: Object, Mesh: Object) -> bool {
     Component
         .call("SetStaticMesh", |Arguments| {
-            Arguments.setObject("NewMesh", Found);
+            Arguments.setObject("NewMesh", Mesh);
         })
         .and_then(|mut Result| Result.getBool("ReturnValue"))
         .unwrap_or(false)

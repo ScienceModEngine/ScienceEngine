@@ -4,6 +4,7 @@ mod bundle;
 mod compile;
 mod loader;
 mod manifest;
+mod skin;
 
 use std::env;
 use std::fs;
@@ -390,11 +391,11 @@ fn build(Folder: &Path, Release: bool) -> Result<Built, String> {
     let Assets: Vec<bundle::Entry> = Assets.into_iter().filter(|Item| !Item.Path.eq_ignore_ascii_case("README.txt")).collect();
     let mut AssetNote = "no assets".to_string();
     if !Assets.is_empty() {
-        let (Assets, Images, Fonts, Shaders) = compile::compileAll(Assets, &compile::fontSizes(&Found.FontSizes))?;
+        let (Assets, Images, Fonts, Shaders, Skins) = compile::compileAll(Assets, &compile::fontSizes(&Found.FontSizes))?;
         let BundleTarget = Output.join(format!("{}.sciasset", Found.Crate));
         bundle::write(&BundleTarget, bundle::AssetMagic, &Assets)?;
         let Total: usize = Assets.iter().map(|Item| Item.Bytes.len()).sum();
-        AssetNote = format!("{} asset(s): {Images} image(s), {Fonts} font(s), {Shaders} shader(s), {:.1} KB", Assets.len(), Total as f64 / 1024.0);
+        AssetNote = format!("{} asset(s): {Images} image(s), {Fonts} font(s), {Shaders} shader(s), {Skins} animated model(s), {:.1} KB", Assets.len(), Total as f64 / 1024.0);
         Files.push((BundleTarget, format!("{}.sciasset", Found.Crate)));
     }
     println!("built {} {} ({AssetNote}{ContentNote}) into {}", Found.Identity, cargoVersion(Folder), Output.display());

@@ -343,6 +343,12 @@ impl Object {
         Some(crate::table::textAt(Pointer))
     }
 
+    pub fn setText(self, Name: &str, Value: &str) -> bool {
+        let Some(Class) = self.class() else { return false };
+        let mut View = unsafe { crate::table::Value::at(Class, self.0 as *mut u8) };
+        View.setText(Name, Value)
+    }
+
     pub fn getObject(self, Name: &str) -> Option<Object> {
         let Found = self.get::<usize>(Name)?;
         if Found == 0 { None } else { Some(Object(Found)) }
@@ -449,6 +455,11 @@ impl Params {
         let Some(Link) = link() else { return false };
         unsafe { (Link.Table.makeText)(Text::from(Value), Pointer) };
         true
+    }
+
+    pub fn getText(&mut self, Name: &str) -> Option<String> {
+        let (Pointer, _) = self.slot(Name)?;
+        Some(crate::table::textAt(Pointer))
     }
 
     pub fn setObject(&mut self, Name: &str, Value: Object) -> bool {

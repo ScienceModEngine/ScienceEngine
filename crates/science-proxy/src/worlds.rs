@@ -192,8 +192,38 @@ fn daylight() -> usize {
     Made
 }
 
+const DisplayTemplate: &str = "/Game/Blueprints/Environment/Special/3D_ItemDisplay_BP.3D_ItemDisplay_BP_C:Item_RenderTarget_GEN_VARIABLE";
+const SkyFlags: [&str; 4] = ["Atmosphere", "Fog", "Cloud", "VolumetricFog"];
+
+fn hideSkyFromDisplayTemplate() -> bool {
+    if world::classOf(DisplayClass).is_none() {
+        return false;
+    }
+    let Some(Template) = Object::find(DisplayTemplate) else { return false };
+    let Some(mut Settings) = science::table::List::of(Template, "ShowFlagSettings") else { return false };
+    for Flag in SkyFlags {
+        let Known = (0..Settings.len()).find(|Index| Settings.element(*Index).and_then(|Item| Item.getString("ShowFlagName")).as_deref() == Some(Flag));
+        let Index = match Known {
+            Some(Found) => Found,
+            None => match Settings.push() {
+                Some(Added) => Added,
+                None => continue,
+            },
+        };
+        if let Some(mut Item) = Settings.element(Index) {
+            Item.setString("ShowFlagName", Flag);
+            Item.setBool("Enabled", false);
+        }
+    }
+    true
+}
+
 fn itemDisplay() -> Option<Object> {
-    science::engine::actorsOf(DisplayClass).into_iter().next().or_else(|| world::spawn(DisplayClass, Transform::at(DisplayPlace)).map(|Made| Made.object()))
+    science::engine::actorsOf(DisplayClass).into_iter().next().or_else(|| {
+        let Hidden = hideSkyFromDisplayTemplate();
+        writeDebug(&format!("worlds: crafting preview without sky {Hidden}"));
+        world::spawn(DisplayClass, Transform::at(DisplayPlace)).map(|Made| Made.object())
+    })
 }
 
 fn linkItemDisplay() -> usize {

@@ -104,10 +104,12 @@ pub fn font(Name: &str, Bytes: &[u8], Sizes: &[f32]) -> Result<Vec<u8>, String> 
     Ok(Out)
 }
 
-pub fn compileAll(Entries: Vec<Entry>, FontSizes: &[f32]) -> Result<(Vec<Entry>, usize, usize, usize), String> {
+pub fn compileAll(Entries: Vec<Entry>, FontSizes: &[f32]) -> Result<(Vec<Entry>, usize, usize, usize, usize), String> {
     let mut Images = 0;
     let mut Fonts = 0;
     let mut Shaders = 0;
+    let mut Skins = 0;
+    let Buffers: Vec<Entry> = Entries.iter().filter(|Item| extension(&Item.Path) == "bin").map(|Item| Entry { Path: Item.Path.clone(), Hash: Item.Hash, Bytes: Item.Bytes.clone() }).collect();
     let mut Out = Vec::with_capacity(Entries.len());
     for Item in Entries {
         let Kind = extension(&Item.Path);
@@ -127,11 +129,15 @@ pub fn compileAll(Entries: Vec<Entry>, FontSizes: &[f32]) -> Result<(Vec<Entry>,
                 Shaders += 1;
                 Item.Bytes
             }
+            "gltf" | "glb" => {
+                Skins += 1;
+                crate::skin::compile(&Item.Path, &Item.Bytes, &Buffers)?
+            }
             _ => Item.Bytes,
         };
         Out.push(Entry { Hash: crate::bundle::hash(&Bytes), Path: Item.Path, Bytes });
     }
-    Ok((Out, Images, Fonts, Shaders))
+    Ok((Out, Images, Fonts, Shaders, Skins))
 }
 
 pub fn fontSizes(Text: &str) -> Vec<f32> {

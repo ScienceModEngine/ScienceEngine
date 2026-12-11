@@ -36,6 +36,67 @@ A `Player` also gives `name()`, `isLocal()`, `client()`, `controller()`, `state(
 
 Items are named by their row in the item table, for example `scrap_metal`, `ducttape`, `bandage`. See [items and recipes](items.md).
 
+## Equipment
+
+Worn gear sits in the player's equipment slots: head, torso, arms, legs, suit, backpack, headlamp, two trinkets, wristwatch, hacking device, shield and companion (`items::Slot`).
+
+- `equipped(Slot)` is the item in one slot, `equipment()` lists every worn piece as `(Slot, item)`, and `isWearing(Item)` checks one item in any slot.
+- `player::onEquip(|Player, Slot, Item| ...)` and `player::onUnequip(...)` run when a piece goes on or comes off, on whichever machine calls them. They check a few times a second, and a player who joins already wearing gear counts as putting it on.
+
+```
+player::onUnequip(|Who, _, Item| {
+    if Item == "my_helmet" {
+        modifiers::removeAll(Who);
+    }
+});
+```
+
+## Modifiers
+
+`science::modifiers` changes a player's numbers in a way that can be taken back later, without knowing what else changed them. Each `add` returns an id; `remove` with that id undoes only that change.
+
+```
+use science::modifiers::{self, Modifier};
+
+let Id = modifiers::add(Player, Modifier::InventorySlots(12));
+modifiers::remove(Player, Id.unwrap());
+```
+
+| Call | Does |
+| --- | --- |
+| `modifiers::add(Player, Modifier)` | applies a change and returns its `ModifierId` (server) |
+| `modifiers::remove(Player, Id)`, `removeAll(Player)` | takes one change, or all of them, back |
+| `modifiers::active(Player)` | the changes in place |
+| `modifiers::inventorySlots(Player)` | the backpack's slot count now |
+
+`Modifier::Speed(Multiplier)`, `Modifier::Jump(Multiplier)` and `Modifier::Gravity(Scale)` change movement; several of the same kind multiply. Speed and jump go through the game's stat modifiers (as `setSpeedMultiplier` and `setJumpMultiplier` do, so do not mix them with those); gravity is set on the server and on the player's own machine, which predicts its movement. A mod that uses `Gravity` from the server only also calls `modifiers::prepare()` in `start` on clients.
+
+`Modifier::InventorySlots(Count)` adds backpack slots on top of what the player's backpack and the world's settings give, up to the game's limit of 42. When the player changes backpack, the game's new size is kept and the extra slots stay on top of it. A modifier ends with the character it was added to.
+
+## Fake players
+
+`science::bots` puts server-run players in the world: the game's own player character, driven by an AI controller instead of a person. Other players see them like any player, with their gear and the item in their hand, so they are useful for testing what others see and as a base for human-looking NPCs.
+
+```
+use science::bots;
+
+let Bot = bots::spawn("Test Dummy", [0.0, 0.0, 200.0], 90.0)?;
+Bot.wear(&["armor_helmet_military", "armor_chest_security"]);
+Bot.hold("weapon_pipe");
+Bot.moveTo([500.0, 0.0, 200.0]);
+```
+
+| Call | Does |
+| --- | --- |
+| `bots::spawn(Name, Location, Yaw)` | a fake player (server) |
+| `bots::all()`, `named(Name)`, `isBot(Player)` | the fake players in the world |
+| `equip(Item)`, `wear(Items)` | puts gear on, each piece in its own slot (both trinket slots are used) |
+| `hold(Item)` | gives the item and holds it in the main hand |
+| `moveTo(Location)`, `stop()`, `walking()`, `lookAt(Location)` | walks there (along the navigation mesh where the map has one, straight otherwise), stops, tells whether it is still walking, turns to face a point |
+| `player()`, `actor()`, `name()`, `remove()` | the `Player` (for every player call above), the actor, its name, taking it away |
+
+A fake player has no player state: it is not saved with the world, has no name tag and does not count as a connected player. The debug plate's "Fake player" console spawns one wearing the debug gear.
+
 ## Stats and health
 
 - `stat(Stat)`, `maxStat(Stat)`, `setStat(Stat, Value)`, `changeStat(Stat, Amount)` for hunger, thirst, fatigue, continence, radiation, sanity and stamina. They use the game's own setters, so limits, debuffs and the HUD update as usual.
@@ -68,6 +129,7 @@ science::character::startAs(Science, "PhD_MechEng", &["Trait_Strong"]);
 | Call | Does |
 | --- | --- |
 | `character::skipCreation(&Mod)` | new players go straight into the game with the first PhD open at start |
+| `character::skipCreationWhen(&Mod, Condition)` | the same, only while `Condition()` is true, for example a world setting |
 | `character::startAs(&Mod, PhD, Traits)` | new players start with this PhD and these traits, as if they had picked them |
 | `character::setStartingClass(Controller, PhD, Traits)` | sends a choice for one player and places them in the world, as the screen's Finish button does (from that player's machine) |
 | `character::setTraits`, `character::spawnIn(Controller)` | the two halves of that: the choice, and placing the new character in the world |

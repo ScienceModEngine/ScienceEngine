@@ -40,7 +40,7 @@ or with the launch option `-ScienceWorldType=science.debug-plate.flat`. Either t
 
 ## Building the world
 
-`onBuild` runs on every machine. Spawn actors the game replicates (breakables, items, deployables) only on the server (`net::isServer()`); spawn meshes and lights on every machine. See [World and actors](world.md).
+`onBuild` runs on every machine. Spawn actors the game replicates (breakables, items, deployables) only on the server (`net::isServer()`); spawn meshes and lights on every machine. Build the ground with `world::floor`, so players stay in step with the server. See [World and actors](world.md).
 
 | Call | Does |
 | --- | --- |

@@ -19,6 +19,14 @@ let Effects = status::active(Target.object());
 
 Players and NPCs also have `addStatus`, `removeStatus` and `hasStatus`.
 
+## Effects over time
+
+`status::onTick(Row, |Player| ...)` runs every second on the server for each player who has the status. `status::regenerate(Row, PerSecond)` uses it to heal: each second the most wounded limb gets `PerSecond` health back.
+
+```
+status::regenerate("my_happy", 1.0);
+```
+
 ## New status effects
 
 A status's icon is the row's `Icon` field; see [Icons and images](icons.md) for setting it and for mod images.

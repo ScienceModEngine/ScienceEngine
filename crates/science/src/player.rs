@@ -1,4 +1,10 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use crate::engine::{Object, gameplayStatics, world};
+use crate::items::Slot;
 use crate::net::Client;
 
 pub const CharacterClass: &str = "/Game/Blueprints/Characters/Abiotic_PlayerCharacter.Abiotic_PlayerCharacter_C";
@@ -104,6 +110,72 @@ pub enum Skill {
     Resilience = 17,
 }
 
+type GearHandler = Arc<dyn Fn(Player, Slot, &str) + Send + Sync>;
+
+static EquipHandlers: Mutex<Vec<GearHandler>> = Mutex::new(Vec::new());
+static UnequipHandlers: Mutex<Vec<GearHandler>> = Mutex::new(Vec::new());
+static Worn: Mutex<Option<HashMap<usize, Vec<(Slot, String)>>>> = Mutex::new(None);
+static WatchingGear: AtomicBool = AtomicBool::new(false);
+static GearQueued: AtomicBool = AtomicBool::new(false);
+const GearCheckEvery: Duration = Duration::from_millis(400);
+
+fn checkGear() {
+    let Players = all();
+    let mut Changes: Vec<(Player, Slot, String, bool)> = Vec::new();
+    {
+        let Ok(mut Guard) = Worn.lock() else { return };
+        let Known = Guard.get_or_insert_with(HashMap::new);
+        Known.retain(|Address, _| Players.iter().any(|Found| Found.0.0 == *Address));
+        for Found in &Players {
+            let Now = Found.equipment();
+            let Before = Known.insert(Found.0.0, Now.clone()).unwrap_or_default();
+            for Piece in Before.iter().filter(|Piece| !Now.contains(Piece)) {
+                Changes.push((*Found, Piece.0, Piece.1.clone(), false));
+            }
+            for Piece in Now.iter().filter(|Piece| !Before.contains(Piece)) {
+                Changes.push((*Found, Piece.0, Piece.1.clone(), true));
+            }
+        }
+    }
+    for (Who, Where, Row, On) in Changes {
+        let Handlers: Vec<GearHandler> = if On { &EquipHandlers } else { &UnequipHandlers }.lock().map(|List| List.clone()).unwrap_or_default();
+        for Run in Handlers {
+            Run(Who, Where, &Row);
+        }
+    }
+}
+
+fn watchGear() {
+    if WatchingGear.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(GearCheckEvery);
+            if !GearQueued.swap(true, Ordering::AcqRel) {
+                crate::engine::runOnGameThread(|| {
+                    checkGear();
+                    GearQueued.store(false, Ordering::Release);
+                });
+            }
+        }
+    });
+}
+
+pub fn onEquip(Run: impl Fn(Player, Slot, &str) + Send + Sync + 'static) {
+    if let Ok(mut List) = EquipHandlers.lock() {
+        List.push(Arc::new(Run));
+    }
+    watchGear();
+}
+
+pub fn onUnequip(Run: impl Fn(Player, Slot, &str) + Send + Sync + 'static) {
+    if let Ok(mut List) = UnequipHandlers.lock() {
+        List.push(Arc::new(Run));
+    }
+    watchGear();
+}
+
 pub fn all() -> Vec<Player> {
     crate::engine::actorsOf(CharacterClass).into_iter().map(Player).collect()
 }
@@ -196,7 +268,8 @@ impl Player {
                 return Left;
             };
             let Some(Slot) = Made.value("ItemSlotData") else { return Left };
-            let Some(Data) = Slot.field("ChangeableData") else { return Left };
+            let Some(mut Data) = Slot.field("ChangeableData") else { return Left };
+            crate::items::fillDurability(Item, &mut Data);
             let Placed = self.0.call("TryPickupItemAndFindBestSlotForIt", |Arguments| {
                 Arguments.setRowName("ItemRow", Item);
                 Arguments.setValue("ChangeableData", &Data);
@@ -224,6 +297,19 @@ impl Player {
             }
         }
         Total
+    }
+
+    pub fn equipped(self, Wanted: Slot) -> Option<String> {
+        let List = self.inventory("CharacterEquipSlotInventory")?.list("CurrentInventory")?;
+        List.element(Wanted.index())?.rowName("ItemDataTable").filter(|Row| !Row.is_empty() && Row != "None")
+    }
+
+    pub fn equipment(self) -> Vec<(Slot, String)> {
+        Slot::All.iter().filter_map(|Wanted| self.equipped(*Wanted).map(|Row| (*Wanted, Row))).collect()
+    }
+
+    pub fn isWearing(self, Item: &str) -> bool {
+        self.equipment().iter().any(|(_, Row)| Row.eq_ignore_ascii_case(Item))
     }
 
     pub fn hotbarSlot(self, Item: &str) -> Option<i32> {
@@ -449,6 +535,14 @@ impl Player {
             });
         }
         !self.needsResearch(Recipe)
+    }
+
+    pub fn giveIdea(self, Recipe: &str) -> bool {
+        self.unlockRecipe(Recipe)
+    }
+
+    pub fn hasIdea(self, Recipe: &str) -> bool {
+        self.needsResearch(Recipe)
     }
 
     pub fn learnRecipe(self, Recipe: &str) -> bool {

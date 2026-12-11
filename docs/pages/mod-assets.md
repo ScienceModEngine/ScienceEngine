@@ -32,6 +32,7 @@ my-mod/
 | `.png` | Pixels ready for a texture, compressed | `Image::Mod`, `render::imageTexture`, `Texture::Mod`, `replaceTexture` |
 | `.ttf`, `.otf` | Glyph atlases, one per size in `font_sizes` | `Font::Mod` |
 | `.hlsl` | Shader source, kept as text (must be UTF-8). SCIENCE! compiles it when the mod loads | `panel.shader`, `panel.effect`, `ui::shaderTexture` |
+| `.gltf`, `.glb` | An animated model: mesh, skin weights, skeleton and clips, compiled to a compact form (a `.gltf` may use `.bin` files next to it) | `skinned::spawn`, see [animated models](models.md#animated-models) |
 | anything else | Kept as it is | `science::assetBytes`, `models::load` for `.obj` |
 
 The build report counts them, for example `3 asset(s): 1 image(s), 1 font(s), 1 shader(s), 41.2 KB`. A PNG or font that can't be read, or a shader that isn't UTF-8, stops the build with the file's name and the reason.

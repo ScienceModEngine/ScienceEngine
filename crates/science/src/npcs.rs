@@ -10,7 +10,7 @@ pub const FactionEnum: &str = "/Script/AbioticFactor.EFactions";
 pub const KillDamageType: &str = "/Game/Blueprints/DamageTypes/DamageType_Blunt.DamageType_Blunt_C";
 pub const PuppetController: &str = "/Game/Blueprints/Characters/NPCs/AI_Controller_Braindead.AI_Controller_Braindead_C";
 const MovingStatus: u8 = 3;
-const SnapToTarget: u8 = 1;
+const SnapToTarget: u8 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Melee {
@@ -635,8 +635,36 @@ impl Npc {
     }
 
     pub fn attachPart(self, Mesh: &str, Bone: &str, Offset: [f64; 3], Scale: f64) -> Option<Actor> {
+        self.attachPartActor(Object::load("/Script/Engine.StaticMesh", Mesh)?, Bone, Offset, Scale)
+    }
+
+    pub fn attachModel(self, Mesh: Object, Bone: &str, Offset: [f64; 3], Scale: f64) -> Option<Object> {
         let Skin = self.body()?;
-        let Part = world::meshActor(Mesh, Transform::at(self.location()).scaled([Scale; 3]))?;
+        crate::bodies::attachRelative(self.0, Skin, Mesh, Bone, crate::bodies::Pose::at(Offset).scaled([Scale; 3]), false)
+    }
+
+    pub fn wearModel(self, Path: &str, Material: Option<Object>) -> usize {
+        let Some(Skin) = self.body() else { return 0 };
+        let Parts = crate::models::loadParts(Path, crate::models::ObjOptions::default(), Material);
+        if Parts.is_empty() {
+            crate::warn(&format!("npcs: {Path} has no parts to wear"));
+            return 0;
+        }
+        let Root = crate::bodies::rootBone(Skin).unwrap_or_default();
+        let mut Worn = 0;
+        for (Name, Mesh) in &Parts {
+            let Bone = if !Name.is_empty() && crate::bodies::hasBone(Skin, Name) { Name.clone() } else { Root.clone() };
+            if crate::bodies::attach(self.0, Skin, *Mesh, &Bone, crate::bodies::Pose::Identity, false).is_some() {
+                Worn += 1;
+            }
+        }
+        crate::bodies::hideSkin(self.0, true);
+        Worn
+    }
+
+    fn attachPartActor(self, Mesh: Object, Bone: &str, Offset: [f64; 3], Scale: f64) -> Option<Actor> {
+        let Skin = self.body()?;
+        let Part = world::meshActorOf(Mesh, Transform::at(self.location()).scaled([Scale; 3]))?;
         Part.setCollision(false);
         Part.object().call("K2_AttachToComponent", |Arguments| {
             Arguments.setObject("Parent", Skin);

@@ -80,6 +80,10 @@ pub fn ready() {
     fire(abi::LoaderReady, "all mods started");
 }
 
+pub fn isEngineReady() -> bool {
+    EngineDone.load(Ordering::Acquire)
+}
+
 pub fn engineReady() {
     if !EngineDone.load(Ordering::Acquire) {
         fire(abi::LoaderEngineReady, "the engine is ready");
