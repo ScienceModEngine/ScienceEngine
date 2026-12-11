@@ -549,6 +549,15 @@ fn toggleJoke(Target: Client) {
 }
 
 fn start(Science: &Mod) -> Result<(), String> {
+    if autoTest() {
+        Science.extendEvent("Abiotic_PlayerCharacter_C:RefreshSelectedHotbarSlot", |Event| {
+            let Some(Character) = Event.object() else { return };
+            science::engine::runLater(Duration::from_millis(400), move || {
+                let Shown = Character.getObject("CurrentFPItemMesh").and_then(|Mesh| Mesh.getObject("StaticMesh")).map(|Mesh| Mesh.path());
+                science::info(&format!("debug plate test: hand shows {Shown:?} for {:?}", Character.getName("CurrentItemRow")));
+            });
+        });
+    }
     Science.onReady(|| science::info(&format!("debug plate: every mod has started ({} loaded)", science::mods::loaded().len())));
     Science.onEngineReady(|| science::info(&format!("debug plate: the engine is ready (world {})", science::engine::world().is_some())));
     Science.onTitleScreen(|| science::info("debug plate: the title screen is up"));
@@ -649,6 +658,11 @@ fn start(Science: &Mod) -> Result<(), String> {
             science::engine::runLater(Duration::from_secs(4), move || {
                 if let Some(Visitor) = player::of(Target) {
                     science::info(&format!("debug plate test: cube knife in hotbar slot {:?}, held {}", Visitor.hotbarSlot(CubeKnife), Visitor.hold(CubeKnife)));
+                }
+            });
+            science::engine::runLater(Duration::from_secs(7), move || {
+                if let Some(Visitor) = player::of(Target) {
+                    science::info(&format!("debug plate test: switched to the hammer: {}", Visitor.hold(Hammer)));
                 }
             });
             science::engine::runLater(Duration::from_secs(14), move || toggleJoke(Target));

@@ -140,6 +140,43 @@ pub fn list(Dir: &Path) -> Vec<Installed> {
     Found
 }
 
+fn isEntry(Line: &str) -> bool {
+    let Trimmed = Line.trim();
+    !Trimmed.is_empty() && !Trimmed.starts_with(';') && !Trimmed.starts_with('[')
+}
+
+fn entryKey(Line: &str) -> String {
+    Line.split('=').next().unwrap_or("").trim().to_string()
+}
+
+pub fn ordered(Dir: &Path) -> Vec<Installed> {
+    let Order: Vec<String> = orderStates(Dir).into_iter().map(|(Identity, _)| Identity).collect();
+    let mut Found = list(Dir);
+    Found.sort_by_key(|Item| {
+        let Position = Item.About.as_ref().and_then(|About| Order.iter().position(|Known| *Known == About.Identity)).unwrap_or(usize::MAX);
+        (Position, Item.title().to_ascii_lowercase())
+    });
+    Found
+}
+
+pub fn moveMod(Dir: &Path, Identity: &str, Up: bool) -> Result<(), String> {
+    let Installed: Vec<String> = ordered(Dir).into_iter().filter_map(|Item| Item.About.map(|About| About.Identity)).collect();
+    let Existing = fs::read_to_string(orderPath(Dir)).unwrap_or_else(|_| OrderHeader.to_string());
+    let mut Lines: Vec<String> = Existing.lines().map(str::to_string).collect();
+    for Known in &Installed {
+        if !Lines.iter().any(|Line| isEntry(Line) && entryKey(Line) == *Known) {
+            Lines.push(format!("{Known}=on"));
+        }
+    }
+    let Visible: Vec<usize> = (0..Lines.len()).filter(|Index| isEntry(&Lines[*Index]) && Installed.contains(&entryKey(&Lines[*Index]))).collect();
+    let Position = Visible.iter().position(|Index| entryKey(&Lines[*Index]) == Identity).ok_or_else(|| format!("{Identity} is not in the load order"))?;
+    let Other = if Up { Position.checked_sub(1) } else { Some(Position + 1).filter(|Next| *Next < Visible.len()) };
+    let Some(Other) = Other else { return Ok(()) };
+    Lines.swap(Visible[Position], Visible[Other]);
+    fs::create_dir_all(Dir.join("SCIENCE")).map_err(|Problem| Problem.to_string())?;
+    fs::write(orderPath(Dir), Lines.join("\n") + "\n").map_err(|Problem| format!("writing {OrderName}: {Problem}"))
+}
+
 pub fn setEnabled(Dir: &Path, Identity: &str, On: bool) -> Result<(), String> {
     let Existing = fs::read_to_string(orderPath(Dir)).unwrap_or_else(|_| OrderHeader.to_string());
     let Wanted = format!("{Identity}={}", if On { "on" } else { "off" });

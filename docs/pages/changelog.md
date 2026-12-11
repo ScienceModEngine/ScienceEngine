@@ -2,6 +2,8 @@
 
 ## Next release
 
+- Installer: Up and Down buttons change the mod load order; the installer can install itself as an app (Start menu or app menu, desktop shortcut) and then update itself when a newer one is released.
+- Fix: with a custom item model (`items::useModel`), other items could show the custom model after switching; the hand model now follows the hotbar slot being equipped.
 - Lifecycle events: `Science.onReady` (every mod has started), `onEngineReady` (the engine and game instance exist) and `onTitleScreen` (the main menu is up). See [Loader phase](loading.md). ABI 14.
 
 ## 0.1.12

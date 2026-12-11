@@ -18,7 +18,11 @@ The SCIENCE! installer puts the DLL in place, updates it, removes it, and instal
 | Windows | `science-installer.exe` |
 | Linux | `science-installer-linux` (make it runnable: `chmod +x science-installer-linux`) |
 
-The installer never needs updating: every time it opens it reads the list of releases from GitHub and installs what the newest one contains. The version menu at the top also offers older releases.
+The installer never needs updating to install new releases: every time it opens it reads the list of releases from GitHub and installs what the newest one contains. The version menu at the top also offers older releases.
+
+### Keeping the installer as an app
+
+On the Tools tab, **Add to the Start menu** (Windows) or **Add to the app menu** (Linux) copies the installer to `%LOCALAPPDATA%\Programs\SCIENCE Installer` or `~/.local/share/science-installer`, adds a menu entry and, if ticked, a desktop shortcut. To pin it to the taskbar, right-click it in the Start menu (or your dock) and pin it; programs are not allowed to pin themselves. Once installed, the installer shows **Update installer** when a release has a newer installer, replaces itself and restarts. **Remove the app** takes the copy and the shortcuts away again.
 
 It finds Abiotic Factor and the dedicated server in your Steam libraries, and Epic Games installs (the Epic launcher on Windows, Heroic or Legendary on Linux). For a copy somewhere else, enter its folder under "Another folder".
 
@@ -79,6 +83,10 @@ science-installer remove-mod <name>
 science-installer enable-mod <identity>
 science-installer disable-mod <identity>
 science-installer sciencify
+science-installer move-mod <identity> up|down
+science-installer install-app [--desktop]
+science-installer uninstall-app
+science-installer update-installer
 ```
 
 Add `--server` for the dedicated server, `--game <folder>` for an install it did not find, and `--version <tag>` to pick a release.
@@ -123,7 +131,7 @@ Mods come as `.scimod` packages, zip, rar or 7z archives, or mod folders. In the
 
 Each mod carries a `Science.toml` that names it (identity, name, version, side and the mods it needs). The installer only accepts mods that have one, so it can tell them apart, update them and check their dependencies. When a mod needs another that is not installed, it says which and asks before installing anyway.
 
-The tick box next to an installed mod turns it on or off (the `LoadOrder.ini` setting below); **Remove** deletes it.
+The tick box next to an installed mod turns it on or off (the `LoadOrder.ini` setting below); **Up** and **Down** change the load order; **Remove** deletes it. The list shows mods in load order.
 
 ## Build from source
 

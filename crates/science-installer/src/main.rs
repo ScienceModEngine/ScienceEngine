@@ -7,6 +7,7 @@ mod epic;
 mod install;
 mod mods;
 mod release;
+mod selfinstall;
 mod steam;
 mod style;
 mod tools;
@@ -29,6 +30,10 @@ const Usage: &str = "science-installer: installs SCIENCE! for Abiotic Factor fro
   science-installer remove-mod <name>            remove an installed mod
   science-installer enable-mod <identity>        turn a mod on (disable-mod turns it off)
   science-installer launch-option                add the Proton launch option to Steam (Linux, Steam closed)
+  science-installer move-mod <identity> up|down  change the load order
+  science-installer install-app [--desktop]      install this installer as an app (menu entry, shortcut)
+  science-installer uninstall-app                remove the installer app and its shortcuts
+  science-installer update-installer             update this installer to the newest release
   science-installer sciencify [--version <tag>]  install Sciencify, the mod build tool
 
   --server          the dedicated server instead of the game
@@ -182,7 +187,7 @@ fn command(Chosen: &Options) -> Result<(), String> {
         }
         "mods" => {
             let Target = location(Chosen)?;
-            let List = mods::list(&Target.Folder);
+            let List = mods::ordered(&Target.Folder);
             if List.is_empty() {
                 println!("no mods in {}", mods::modsFolder(&Target.Folder).display());
             }
@@ -217,6 +222,35 @@ fn command(Chosen: &Options) -> Result<(), String> {
             let Target = location(Chosen)?;
             let Changed = steam::addLaunchOption(Target.Kind.App, Target.Kind.Override)?;
             println!("launch option added for {Changed} Steam user(s)");
+            Ok(())
+        }
+        "move-mod" => {
+            let Target = location(Chosen)?;
+            let Identity = Chosen.Words.get(1).ok_or("move-mod <identity> up|down")?;
+            let Up = match Chosen.Words.get(2).map(String::as_str) {
+                Some("up") => true,
+                Some("down") => false,
+                _ => return Err("move-mod <identity> up|down".to_string()),
+            };
+            mods::moveMod(&Target.Folder, Identity, Up)?;
+            println!("moved {Identity} {}", if Up { "up" } else { "down" });
+            Ok(())
+        }
+        "install-app" => {
+            println!("{}", selfinstall::install(Chosen.has("desktop"))?);
+            Ok(())
+        }
+        "uninstall-app" => {
+            println!("{}", selfinstall::uninstall()?);
+            Ok(())
+        }
+        "update-installer" => {
+            let All = release::list()?;
+            let Some(Wanted) = selfinstall::newer(&All) else {
+                println!("the installer {} is the newest", selfinstall::version());
+                return Ok(());
+            };
+            println!("updated {}", selfinstall::update(&Wanted, &report)?.display());
             Ok(())
         }
         "sciencify" => {

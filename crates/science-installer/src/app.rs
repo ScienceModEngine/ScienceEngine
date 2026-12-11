@@ -9,7 +9,7 @@ use crate::install::{self, Location, State, Store};
 use crate::mods::{self, Package};
 use crate::release::{self, Release};
 use crate::style::{self, Cyan as Accent, Dim, Green as Good, Orange, Red as Bad, Yellow};
-use crate::{steam, tools};
+use crate::{selfinstall, steam, tools};
 const LogLines: usize = 200;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -25,6 +25,7 @@ struct Shared {
     Log: Vec<String>,
     Working: Option<String>,
     Changed: bool,
+    Restart: Option<PathBuf>,
 }
 
 struct Place {
@@ -51,6 +52,7 @@ enum Action {
     InstallPending(bool),
     CancelPending,
     Toggle(usize, String, bool),
+    Move(usize, String, bool),
     AskRemove(usize, String, String),
     Remove,
     CancelRemove,
@@ -58,6 +60,9 @@ enum Action {
     InstallSciencify,
     RemoveSciencify,
     Open(PathBuf),
+    InstallApp,
+    RemoveApp,
+    UpdateInstaller,
 }
 
 pub struct App {
@@ -77,6 +82,7 @@ pub struct App {
     Unmet: Vec<mods::Missing>,
     Sciencify: Option<(PathBuf, String)>,
     Setup: Option<tools::Setup>,
+    AppDesktop: bool,
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
     Frames: u32,
 }
@@ -105,11 +111,13 @@ impl App {
             Unmet: Vec::new(),
             Sciencify: None,
             Setup: None,
+            AppDesktop: true,
             Frames: 0,
         };
         Made.refreshMods();
         Made.fetch();
-        if let Some(Line) = crate::desktop::register() {
+        selfinstall::cleanup();
+        if let Some(Line) = crate::desktop::register(selfinstall::isInstalled().then(selfinstall::installedExe)) {
             Made.log(Line);
         }
         Made
@@ -176,7 +184,7 @@ impl App {
     fn refreshMods(&mut self) {
         self.Target = self.Target.min(self.Places.len().saturating_sub(1));
         let Folder = self.Places.get(self.Target).map(|Item| Item.Where.Folder.clone());
-        self.Installed = Folder.as_deref().map(mods::list).unwrap_or_default();
+        self.Installed = Folder.as_deref().map(mods::ordered).unwrap_or_default();
         self.Unmet = Folder.as_deref().map(mods::unmet).unwrap_or_default();
     }
 
@@ -305,6 +313,14 @@ impl App {
                 }
                 self.refreshMods();
             }
+            Action::Move(Index, Identity, Up) => {
+                if let Some(Item) = self.Places.get(Index)
+                    && let Err(Problem) = mods::moveMod(&Item.Where.Folder, &Identity, Up)
+                {
+                    self.log(format!("error: {Problem}"));
+                }
+                self.refreshMods();
+            }
             Action::AskRemove(Index, Entry, Title) => self.Removing = Some((Index, Entry, Title)),
             Action::Remove => {
                 if let Some((Index, Entry, _)) = self.Removing.take()
@@ -328,6 +344,29 @@ impl App {
                 let Line = tools::removeSciencify().unwrap_or_else(|Problem| format!("error: {Problem}"));
                 self.log(Line);
                 self.refresh();
+            }
+            Action::InstallApp => {
+                let Desktop = self.AppDesktop;
+                self.job("Installing the installer".to_string(), move |_| selfinstall::install(Desktop));
+            }
+            Action::RemoveApp => {
+                let Line = selfinstall::uninstall().unwrap_or_else(|Problem| format!("error: {Problem}"));
+                self.log(Line);
+            }
+            Action::UpdateInstaller => {
+                let Newest = self.Shared.lock().ok().and_then(|State| State.Releases.as_ref().and_then(|Found| Found.as_ref().ok()).and_then(|List| selfinstall::newer(List)));
+                let Some(Wanted) = Newest else { return };
+                let Shared = self.Shared.clone();
+                self.job(format!("Updating the installer to {}", Wanted.Tag), move |report| {
+                    let Target = selfinstall::update(&Wanted, report)?;
+                    if selfinstall::runningInstalled() || std::env::current_exe().ok().as_ref() == Some(&Target) {
+                        if let Ok(mut State) = Shared.lock() {
+                            State.Restart = Some(Target.clone());
+                        }
+                        return Ok(format!("the installer is updated to {}; restarting", Wanted.Tag));
+                    }
+                    Ok(format!("the installed installer at {} is updated to {}", Target.display(), Wanted.Tag))
+                });
             }
             Action::Open(Folder) => {
                 let _ = std::fs::create_dir_all(&Folder);
@@ -409,6 +448,15 @@ impl App {
             }
         });
         ui.add_space(8.0);
+        let Newer = self.Shared.lock().ok().and_then(|State| State.Releases.as_ref().and_then(|Found| Found.as_ref().ok()).and_then(|List| selfinstall::newer(List)));
+        if let Some(Found) = Newer.filter(|_| selfinstall::isInstalled()) {
+            ui.horizontal(|ui| {
+                ui.label(style::bold(format!("Installer {} is out (you have {}).", Found.Tag, selfinstall::version()), 14.0).color(Yellow));
+                if ui.add(style::primary("Update installer")).clicked() {
+                    Actions.push(Action::UpdateInstaller);
+                }
+            });
+        }
         ui.horizontal(|ui| {
             for (Shown, Chosen) in [("SCIENCE!", Tab::Loader), ("Mods", Tab::Mods), ("Tools", Tab::Tools)] {
                 if style::tab(ui, self.Tab == Chosen, Shown) {
@@ -578,6 +626,10 @@ impl App {
         if self.Installed.is_empty() {
             ui.label(RichText::new("No mods yet.").color(Dim));
         }
+        if !self.Installed.is_empty() {
+            ui.label(RichText::new("Mods start from top to bottom. A mod always starts after the mods it needs, wherever it is in the list.").small().color(Dim));
+        }
+        let Movable: Vec<String> = self.Installed.iter().filter_map(|Item| Item.About.as_ref().map(|About| About.Identity.clone())).collect();
         for Item in &self.Installed {
             style::row().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -605,6 +657,16 @@ impl App {
                         if ui.add(style::danger("Remove")).clicked() {
                             Actions.push(Action::AskRemove(self.Target, Item.Entry.clone(), Item.title()));
                         }
+                        if let Some(About) = &Item.About {
+                            let Position = Movable.iter().position(|Known| *Known == About.Identity);
+                            let Last = Movable.len().saturating_sub(1);
+                            if ui.add_enabled(Position.is_some_and(|At| At < Last), style::secondary("Down")).on_hover_text("start later").clicked() {
+                                Actions.push(Action::Move(self.Target, About.Identity.clone(), false));
+                            }
+                            if ui.add_enabled(Position.is_some_and(|At| At > 0), style::secondary("Up")).on_hover_text("start earlier").clicked() {
+                                Actions.push(Action::Move(self.Target, About.Identity.clone(), true));
+                            }
+                        }
                     });
                 });
             });
@@ -613,6 +675,41 @@ impl App {
 
     fn toolsTab(&mut self, ui: &mut egui::Ui, Actions: &mut Vec<Action>, Busy: bool) {
         let Wanted = self.release();
+        let Installed = selfinstall::isInstalled();
+        style::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(style::title("The installer", 22.0).color(Accent));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if Installed {
+                        style::badge(ui, &format!("INSTALLED {}", selfinstall::version()), Good);
+                    } else {
+                        style::badge(ui, &format!("VERSION {}", selfinstall::version()), Dim);
+                    }
+                });
+            });
+            if Installed {
+                ui.label(format!("Installed at {}.", short(&selfinstall::installedExe())));
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!Busy, style::secondary("Make the shortcuts again")).clicked() {
+                        Actions.push(Action::InstallApp);
+                    }
+                    if ui.add_enabled(!Busy, style::danger("Remove the app")).clicked() {
+                        Actions.push(Action::RemoveApp);
+                    }
+                });
+            } else {
+                ui.label(if cfg!(windows) { "Install it as an app: it is copied to your programs folder and added to the Start menu, so you can open it any time and it can update itself." } else { "Install it as an app: it is copied to your home folder and added to your app menu, so you can open it any time and it can update itself." });
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!Busy, style::primary(if cfg!(windows) { "Add to the Start menu" } else { "Add to the app menu" })).clicked() {
+                        Actions.push(Action::InstallApp);
+                    }
+                    ui.checkbox(&mut self.AppDesktop, "and a desktop shortcut");
+                });
+            }
+            ui.label(RichText::new(if cfg!(windows) { "To pin it to the taskbar, right-click SCIENCE! Installer in the Start menu and choose Pin to taskbar." } else { "To pin it to your taskbar or dock, open it from the app menu, right-click its icon and pin it." }).small().color(Dim));
+        });
+        ui.add_space(8.0);
         style::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -803,7 +900,12 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.snapshot();
-        let (Busy, Changed) = self.Shared.lock().map(|mut State| (State.Working.is_some(), std::mem::take(&mut State.Changed))).unwrap_or((false, false));
+        let (Busy, Changed, Restart) = self.Shared.lock().map(|mut State| (State.Working.is_some(), std::mem::take(&mut State.Changed), State.Restart.take())).unwrap_or((false, false, None));
+        if let Some(Exe) = Restart
+            && selfinstall::relaunch(&Exe)
+        {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         if Changed {
             self.refresh();
         }

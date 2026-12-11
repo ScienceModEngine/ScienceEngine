@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::engine::{Object, gameMode, runLater};
 use crate::table::{Table, Value};
+use crate::Event;
 
 pub const GlobalTable: &str = "/Game/Blueprints/Items/ItemTable_Global.ItemTable_Global";
 pub const SubstituteTable: &str = "/Game/Blueprints/Items/ItemTable_RecipeSubstitutes.ItemTable_RecipeSubstitutes";
@@ -269,8 +270,10 @@ impl ItemDefinition {
 }
 
 pub const ItemActorClass: &str = "/Game/Blueprints/Items/Abiotic_Item_ParentBP.Abiotic_Item_ParentBP_C";
-const HeldRefreshed: [&str; 2] = ["Abiotic_PlayerCharacter_C:RefreshSelectedHotbarSlot", "Abiotic_PlayerCharacter_C:UpdateTPItemMesh"];
-const HeldMeshes: [&str; 2] = ["CurrentFPItemMesh", "TP_ItemInHand"];
+const SlotChanged: &str = "Abiotic_PlayerCharacter_C:RefreshSelectedHotbarSlot";
+const ThirdPersonChanged: &str = "Abiotic_PlayerCharacter_C:UpdateTPItemMesh";
+const FirstPersonMesh: &str = "CurrentFPItemMesh";
+const ThirdPersonMesh: &str = "TP_ItemInHand";
 const WorldMesh: &str = "World_StaticMesh";
 const SlotShown: &str = "W_InventoryItemSlot_C:UpdateSlot_UI";
 const RetryDelays: [u64; 4] = [0, 300, 1000, 2500];
@@ -312,13 +315,6 @@ fn showModel(Component: Object, Model: Object) -> bool {
         .unwrap_or(false)
 }
 
-fn heldRow(Character: Object) -> Option<String> {
-    Character
-        .getName("CurrentItemRow")
-        .filter(|Row| !Row.is_empty() && Row != "None")
-        .or_else(|| Character.getObject("ItemInHand_BP")?.value("ItemDataRow")?.getName("RowName"))
-}
-
 fn report(Item: &str, Where: &str) {
     let Key = format!("{Item}:{Where}");
     if let Ok(mut Known) = Reported.lock()
@@ -329,12 +325,31 @@ fn report(Item: &str, Where: &str) {
     }
 }
 
-fn dressHeld(Character: Object) -> usize {
-    let Some(Row) = heldRow(Character) else { return 0 };
-    let Some(Model) = modelOf(&Row) else { return 0 };
-    let Shown = HeldMeshes.iter().filter(|Field| Character.getObject(Field).is_some_and(|Component| showModel(Component, Model))).count();
+fn slotRow(Event: &Event) -> Option<String> {
+    let Inventory = Object(Event.param::<usize>("Inventory").filter(|Address| *Address != 0)?);
+    let Index = usize::try_from(Event.param::<i32>("Index")?).ok()?;
+    Inventory.list("CurrentInventory")?.element(Index)?.rowName("ItemDataTable").filter(|Row| !Row.is_empty() && Row != "None")
+}
+
+fn rowMesh(Item: &str) -> Option<String> {
+    softPath(&row(Item)?, "WorldStaticMesh").filter(|Path| !Path.is_empty() && Path != "None.None")
+}
+
+fn stillPlaceholder(Component: Object, Item: &str) -> bool {
+    match Component.getObject("StaticMesh") {
+        None => true,
+        Some(Current) => rowMesh(Item).is_some_and(|Wanted| Current.path().eq_ignore_ascii_case(&Wanted)),
+    }
+}
+
+fn dressHeld(Character: Object, Item: &str, Fields: &[&str], Careful: bool) -> usize {
+    let Some(Model) = modelOf(Item) else { return 0 };
+    let Shown = Fields
+        .iter()
+        .filter(|Field| Character.getObject(Field).is_some_and(|Component| (!Careful || stillPlaceholder(Component, Item)) && showModel(Component, Model)))
+        .count();
     if Shown > 0 {
-        report(&Row, "in hand");
+        report(Item, "in hand");
     }
     Shown
 }
@@ -357,13 +372,18 @@ fn watchModels() {
         return;
     }
     let Some(Owner) = owner() else { return };
-    for Target in HeldRefreshed {
-        Owner.extendEvent(Target, |Event| {
-            if let Some(Character) = Event.object() {
-                dressHeld(Character);
-            }
-        });
-    }
+    Owner.extendEvent(SlotChanged, |Event| {
+        if let (Some(Character), Some(Item)) = (Event.object(), slotRow(Event)) {
+            dressHeld(Character, &Item, &[FirstPersonMesh, ThirdPersonMesh], false);
+        }
+    });
+    Owner.extendEvent(ThirdPersonChanged, |Event| {
+        let Some(Character) = Event.object() else { return };
+        let Item = Character.getObject("ItemInHand_BP").and_then(|Held| Held.value("ItemDataRow")).and_then(|Handle| Handle.getName("RowName"));
+        if let Some(Item) = Item.filter(|Row| !Row.is_empty() && Row != "None") {
+            dressHeld(Character, &Item, &[ThirdPersonMesh], true);
+        }
+    });
     Owner.extendEvent("*:ReceiveBeginPlay", |Event| {
         let Some(Actor) = Event.object().filter(|Found| Found.isAPath(ItemActorClass)) else { return };
         let Path = Actor.path();
