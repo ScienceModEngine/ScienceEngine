@@ -22,13 +22,20 @@ Function hooks are inline detours. Other threads are paused and the process heap
 
 | Crate | Role |
 | --- | --- |
-| `science` | The mod SDK: `scienceMod!`, `Mod`, `Event`, `KeyEvent`, the catalog, and the C ABI table |
+| `science` | The mod SDK, on crates.io as `ScienceEngine`: `scienceMod!`, `Mod`, `Event`, the game modules (items, NPCs, world, camera...), and the C ABI table |
 | `science-log` | Log, history, alerts, crash attribution |
-| `science-engine` | PDB symbols, detours, names, reflection, canvas drawing |
-| `science-datatype` | The patch type shared by events and keys, and the ProcessEvent hook |
+| `science-engine` | PDB symbols, detours, names, reflection, canvas drawing, data table tracking |
+| `science-datatype` | The patch type shared by events and keys, and the ProcessEvent and blueprint interpreter hooks |
 | `science-key` | Window input, key patches, keybinds, game actions |
-| `science-proxy` | The DLL itself: exports, start-up, console, popups, mod loading |
-| `xtask` | Build, install and PDB search commands |
+| `science-ui` | The UI-Manager: panels, textures, fonts, drawing |
+| `science-loadscreen` | The loader screen shown while SCIENCE! starts |
+| `science-server` | Networking, join checks, mod save data, game events |
+| `science-shader` | GPU shaders and screen effects |
+| `science-assets` | Content packs, texture swaps, asset load hooks |
+| `science-proxy` | The DLL itself: exports, start-up, console, popups, mod loading, world types, server commands |
+| `science-installer` | The installer and mod manager |
+| `sciencify` | The mod build tool, on crates.io |
+| `xtask` | Build, install and PDB search commands for working on SCIENCE! |
 
 ## Mod ABI
 

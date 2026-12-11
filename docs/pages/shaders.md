@@ -131,6 +131,3 @@ Sciencify packs `.hlsl` files into the mod's bundle and counts them in its build
 ## How it works
 
 Each shader element gets its own render target. Every frame, SCIENCE! draws the shader into it on the game's own D3D12 queue, then the UI-Manager draws the result like an image. Effects hook the game's present step: SCIENCE! copies the frame, runs each effect over it, and lets the game show the result. This needs the game's default D3D12 renderer. When the game runs with another renderer, shader elements draw nothing and the log says why.
-
-## Planned
-

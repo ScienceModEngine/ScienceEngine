@@ -1,6 +1,8 @@
 # Your first mod
 
-A mod is a Rust library built as a DLL. It depends on the `science` crate and declares itself with the `scienceMod!` macro.
+A mod is a Rust library built as a DLL. It depends on the SDK, [`ScienceEngine`](https://crates.io/crates/ScienceEngine) on crates.io (the crate is `science` in code), and declares itself with the `scienceMod!` macro.
+
+The quickest start is [Sciencify](sciencify.md): `cargo install sciencify`, then `sciencify new my-mod --identity yourname.my-mod` writes everything below for you.
 
 ## Cargo.toml
 
@@ -95,17 +97,13 @@ A `Server` mod also loads in the game, because a game that hosts a world or play
 
 ## Build and install
 
-The easiest way is [Sciencify](sciencify.md): `sciencify new`, then `sciencify install`.
+Use [Sciencify](sciencify.md): `sciencify install` builds the mod and puts it in the game (`--server` for the dedicated server), and `sciencify package` writes one `.scimod` file to share. Players install that file with the [installer](install.md#mods).
 
-Mods in the `mods` folder of the SCIENCE! workspace can be built and installed with xtask:
+Every mod that is shared needs its `Science.toml` (identity, name, side, version and the mods it needs): the installer uses it to tell mods apart and refuses mods without one. Sciencify makes it and keeps it up to date.
 
-```
-cargo xtask mod my-mod
-cargo xtask mod my-mod --server
-cargo xtask unmod my-mod
-```
+An installed mod is a folder in `SCIENCE/Mods`: `SCIENCE/Mods/my-mod/my-mod.dll`, with its `Science.toml` and asset bundle next to it. Other DLLs in that folder are not loaded as mods. The loader also loads a bare `SCIENCE/Mods/my-mod.dll`, which is handy while testing.
 
-Otherwise build with `cargo build --release --target x86_64-pc-windows-gnu` (or the MSVC target on Windows) and copy the DLL into `SCIENCE/Mods`. A DLL can also go in its own folder: `SCIENCE/Mods/my-mod/my-mod.dll`. Other DLLs in that folder are not loaded as mods.
+Inside the SCIENCE! source tree, the mods in `mods/` can also be built and installed with `cargo xtask mod my-mod` (`--server` for the server, `cargo xtask unmod my-mod` to remove).
 
 ## Dependencies
 

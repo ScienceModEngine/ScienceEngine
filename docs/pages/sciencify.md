@@ -71,7 +71,7 @@ writes `dist/<crate>_api.rs`, one file an addon can copy into its `src`, and `di
 
 ## Assets
 
-Files in `assets/` are compiled into `<mod>.sciasset` next to the DLL. The bundle lists every file with its path, size and a content hash. Later versions of SCIENCE! will load assets from bundles, and the hashes let a mod manager download only the assets it does not already have.
+Files in `assets/` are compiled into `<mod>.sciasset` next to the DLL. The bundle lists every file with its path, size and a content hash. At run time the mod reads from it by path: images and fonts for the [UI](ui.md), shaders, models for [`models::load`](models.md), and any other file through `science::assetBytes`.
 
 ## Content packs
 
