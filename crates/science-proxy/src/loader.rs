@@ -193,7 +193,9 @@ pub fn finish() {
 unsafe extern "system" fn engineInit(This: usize) -> i32 {
     engineStarting();
     let Original: unsafe extern "system" fn(usize) -> i32 = unsafe { std::mem::transmute(InitTrampoline.load(Ordering::Acquire)) };
-    unsafe { Original(This) }
+    let Result = unsafe { Original(This) };
+    crate::lifecycle::engineReady();
+    Result
 }
 
 pub fn hookEngineInit() -> bool {

@@ -549,6 +549,9 @@ fn toggleJoke(Target: Client) {
 }
 
 fn start(Science: &Mod) -> Result<(), String> {
+    Science.onReady(|| science::info(&format!("debug plate: every mod has started ({} loaded)", science::mods::loaded().len())));
+    Science.onEngineReady(|| science::info(&format!("debug plate: the engine is ready (world {})", science::engine::world().is_some())));
+    Science.onTitleScreen(|| science::info("debug plate: the title screen is up"));
     Science.onMapLoad(|_| {
         let Here: Vec<String> = science::mods::installed().iter().map(|Entry| format!("{} {} ({:?})", Entry.Identity, Entry.Version, Entry.State)).collect();
         science::info(&format!("debug plate: mods here: {}", Here.join(", ")));

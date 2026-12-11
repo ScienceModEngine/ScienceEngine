@@ -527,6 +527,7 @@ pub fn startAll() {
     crate::worlds::afterModsStarted();
     let (Loaded, FailedCount) = summary();
     writeLog(&format!("mods: {Loaded} loaded, {FailedCount} failed"));
+    crate::lifecycle::ready();
 }
 
 fn startOne(Item: &mut Ready) -> bool {
@@ -577,6 +578,7 @@ fn shareModList() {
 fn failMod(Item: &mut Ready, Reason: String) {
     Item.Failed = true;
     let Identity = Item.Entry.Identity.clone();
+    crate::lifecycle::removeOwner(&Identity);
     let Removed = unpatchEventsWhere(|Existing| Existing.Source == Identity) + unpatchKeysWhere(|Existing| Existing.Source == Identity);
     if Removed > 0 {
         writeWarn(&format!("removed {Removed} patch(es) left by {Identity}"));
@@ -1450,6 +1452,10 @@ pub fn onTablesCore(Run: Trigger) -> bool {
     unsafe { apiOnTables(CoreHandle, Run, std::ptr::null_mut()) }
 }
 
+unsafe extern "C" fn apiOnLoaderEvent(Mod: ModHandle, Kind: u32, Run: Trigger, UserData: *mut c_void) -> bool {
+    crate::lifecycle::subscribe(&sourceOf(Mod), Kind, Run, UserData)
+}
+
 unsafe extern "C" fn apiModList(Out: *mut u8, Capacity: usize) -> usize {
     let clean = |Text: &str| Text.replace(['\t', '\n'], " ");
     let Lines: Vec<String> = records()
@@ -1596,4 +1602,5 @@ pub static ApiTable: Api = Api {
     addWorldType: apiAddWorldType,
     assetBytes: apiAssetBytes,
     modList: apiModList,
+    onLoaderEvent: apiOnLoaderEvent,
 };

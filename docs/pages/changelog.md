@@ -1,5 +1,9 @@
 # Changelog
 
+## Next release
+
+- Lifecycle events: `Science.onReady` (every mod has started), `onEngineReady` (the engine and game instance exist) and `onTitleScreen` (the main menu is up). See [Loader phase](loading.md). ABI 14.
+
 ## 0.1.12
 
 - Servers and hosted worlds refuse players without SCIENCE!, telling them which version to install and where to get it. `AllowPlayersWithoutScience=true` in `SCIENCE/Settings.ini` lets them in.

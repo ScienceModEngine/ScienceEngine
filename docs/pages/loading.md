@@ -61,6 +61,27 @@ The game has not started yet, so there are no engine objects. Use Register to se
 
 Finding or loading objects, making names and strings, and calling game functions are not available. Those calls return nothing and write a warning to the log. Do them in `Start`.
 
+## When things are ready
+
+A mod's `Start` runs as soon as the engine core is up, before the game has made its engine object, game instance or first world, and before the mods that start after it. SCIENCE! tells mods when the next stages are reached:
+
+```
+fn start(Science: &Mod) -> Result<(), String> {
+    Science.onReady(|| science::info("every mod has started"));
+    Science.onEngineReady(|| science::info("the engine and game instance exist"));
+    Science.onTitleScreen(|| science::info("the main menu is up"));
+    Ok(())
+}
+```
+
+| Event | When | How often |
+| --- | --- | --- |
+| `onReady` | Every mod has started (or failed): all mods, their interfaces and their table setups exist. Use it to look at the other mods ([which mods are here](mods.md)) | once |
+| `onEngineReady` | The game's engine object and game instance exist, on the game and on the dedicated server | once |
+| `onTitleScreen` | The main menu was built (game only): at start and every time the game goes back to it | every time |
+
+Subscribing after an event already happened runs the handler right away, so `onReady` and `onEngineReady` work from anywhere. Handlers run on the game thread. A mod that fails to start loses its subscriptions. For maps and players use `onMapLoad`, `onJoin` and the other [network events](network.md).
+
 ## Planned
 
 - Custom maps and other content that has to be registered before the game loads its assets.

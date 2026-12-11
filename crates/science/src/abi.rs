@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-pub const AbiVersion: u32 = 13;
+pub const AbiVersion: u32 = 14;
 pub const MinimumAbi: u32 = 2;
 
 pub type ModHandle = usize;
@@ -44,6 +44,10 @@ pub const CallObjectParams: u32 = 2;
 pub const ClientFlagScience: u32 = 1;
 pub const DataWorld: u64 = 0;
 pub const ServerTextMods: u32 = 0;
+
+pub const LoaderReady: u32 = 0;
+pub const LoaderEngineReady: u32 = 1;
+pub const LoaderTitleScreen: u32 = 2;
 
 pub const ElementRect: u32 = 0;
 pub const ElementImage: u32 = 1;
@@ -326,4 +330,5 @@ pub struct Api {
     pub addWorldType: unsafe extern "C" fn(Mod: ModHandle, Spec: *const WorldTypeSpec, Build: Trigger, UserData: *mut c_void) -> bool,
     pub assetBytes: unsafe extern "C" fn(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize,
     pub modList: unsafe extern "C" fn(Out: *mut u8, Capacity: usize) -> usize,
+    pub onLoaderEvent: unsafe extern "C" fn(Mod: ModHandle, Kind: u32, Run: Trigger, UserData: *mut c_void) -> bool,
 }

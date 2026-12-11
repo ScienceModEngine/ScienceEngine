@@ -601,6 +601,25 @@ impl Mod {
         unsafe { (Link.Table.onTables)(self.Handle, runTrigger, UserData) }
     }
 
+    fn onLoaderEvent(&self, Kind: u32, Run: impl Fn() + Send + Sync + 'static) -> bool {
+        let Some(Link) = link() else { return false };
+        let Boxed: Box<dyn Fn() + Send + Sync> = Box::new(Run);
+        let UserData = Box::into_raw(Box::new(Boxed)) as *mut c_void;
+        unsafe { (Link.Table.onLoaderEvent)(self.Handle, Kind, runTrigger, UserData) }
+    }
+
+    pub fn onReady(&self, Run: impl Fn() + Send + Sync + 'static) -> bool {
+        self.onLoaderEvent(abi::LoaderReady, Run)
+    }
+
+    pub fn onEngineReady(&self, Run: impl Fn() + Send + Sync + 'static) -> bool {
+        self.onLoaderEvent(abi::LoaderEngineReady, Run)
+    }
+
+    pub fn onTitleScreen(&self, Run: impl Fn() + Send + Sync + 'static) -> bool {
+        self.onLoaderEvent(abi::LoaderTitleScreen, Run)
+    }
+
     pub fn keybind(&self, Name: &str, Default: &str, Handler: impl Fn() + Send + Sync + 'static) -> bool {
         self.keybindIn("", Name, Default, Handler)
     }

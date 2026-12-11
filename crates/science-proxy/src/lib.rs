@@ -4,6 +4,7 @@
 mod admin;
 mod cheats;
 mod edition;
+mod lifecycle;
 mod secret;
 mod console;
 mod firstrun;
