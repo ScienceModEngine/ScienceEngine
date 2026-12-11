@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.12
+
+- Servers and hosted worlds refuse players without SCIENCE!, telling them which version to install and where to get it. `AllowPlayersWithoutScience=true` in `SCIENCE/Settings.ini` lets them in.
+- `science::mods` lists the mods in this game or server, the server's mods and each player's, so a mod can adapt to the mods it plays with (ABI 13).
+- New guides: [Files in your mod](mod-assets.md), [Finding game assets](game-paths.md), [Icons and images](icons.md), [Sounds: game, custom and replaced](custom-sounds.md) and [Replacing game assets](replacing.md).
+- Fix: `entities::isPlayer` and the `IgnorePlayers` behaviour looked for the player class at a wrong path, so they never matched players.
+- The title screen says "SCIENCE! Edition" in its bottom left corner, in the game's own title font.
+- Press Up, Up, Down, Down, Left, Right, Left, Right anywhere in the game.
+- Fix: `noclip` no longer makes walls and objects disappear. It used to switch your collision off, which the game also uses to know which parts of the map to keep loaded; now walls just stop blocking you.
+- Fix: turning `noclip` off goes back to flying when you were flying before, instead of dropping you.
+
 ## 0.1.11
 
 - Sciencify sets up a new mod completely: `sciencify new` downloads the SDK and installs SCIENCE! in the game when it is missing, `sciencify install` does the same before copying the mod, and `sciencify setup` installs or updates SCIENCE! by itself (`--server`, `--game`, `--force`). On Linux it names the Proton launch option and any missing Rust setup.

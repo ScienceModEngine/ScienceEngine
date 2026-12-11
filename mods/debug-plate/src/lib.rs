@@ -549,6 +549,10 @@ fn toggleJoke(Target: Client) {
 }
 
 fn start(Science: &Mod) -> Result<(), String> {
+    Science.onMapLoad(|_| {
+        let Here: Vec<String> = science::mods::installed().iter().map(|Entry| format!("{} {} ({:?})", Entry.Identity, Entry.Version, Entry.State)).collect();
+        science::info(&format!("debug plate: mods here: {}", Here.join(", ")));
+    });
     Science.onTables(setup);
     items::useModel(CubeKnife, KnifeModel);
     items::useIcon(CubeKnife, KnifeIcon);

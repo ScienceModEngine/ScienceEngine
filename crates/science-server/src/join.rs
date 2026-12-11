@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -10,6 +10,13 @@ use crate::wire::{ModeClient, queueNetwork};
 
 const Marker: &str = "#SCIENCE:2|";
 const OldMarker: &str = "#SCIENCE:1|";
+const Download: &str = "https://github.com/ScienceModEngine/ScienceEngine/releases/latest";
+
+static AllowWithoutScience: AtomicBool = AtomicBool::new(false);
+
+pub fn setAllowWithoutScience(Allowed: bool) {
+    AllowWithoutScience.store(Allowed, Ordering::Release);
+}
 const WelcomeWait: Duration = Duration::from_secs(12);
 pub const LoaderVersion: &str = env!("CARGO_PKG_VERSION");
 
@@ -158,10 +165,11 @@ fn option(Options: &str, Key: &str) -> Option<String> {
 fn joinProblem(Options: &str) -> Option<String> {
     let Server = bothMods();
     match option(Options, "SciMods") {
-        None if Server.is_empty() => None,
+        None if Server.is_empty() && AllowWithoutScience.load(Ordering::Acquire) => None,
         None => {
             let Names: Vec<String> = Server.iter().map(|Entry| format!("{} {}", Entry.Name, Entry.Version)).collect();
-            Some(format!("This server uses SCIENCE! mods. Install SCIENCE! and these mods to join: {}.", Names.join(", ")))
+            let Mods = if Names.is_empty() { String::new() } else { format!(" You also need these mods: {}.", Names.join(", ")) };
+            Some(format!("This server runs SCIENCE! {LoaderVersion}. Install SCIENCE! to join: {Download}.{Mods}"))
         }
         Some(Text) => {
             let ClientVersion = option(Options, "SciVer").unwrap_or_default();

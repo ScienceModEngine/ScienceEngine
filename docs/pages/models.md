@@ -23,6 +23,8 @@ A built mesh is put on components that are already in the world: `SetStaticMesh`
 
 ## Items
 
+To use a model in place of a game item's or actor's model, see [Replacing game assets](replacing.md).
+
 An item shows its model in three places: on the item actor (dropped, or the held actor), in first person (`CurrentFPItemMesh` on the character) and in third person (`TP_ItemInHand`). The game reads the model's path from the item row. Do both of these:
 
 ```

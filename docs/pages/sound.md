@@ -2,6 +2,8 @@
 
 `science::sound` plays the game's sounds: sound cues and waves by path, most of them in `/Game/Audio/`.
 
+For a walkthrough (which machine plays a sound, changing game sounds, sounds from content packs), see [Sounds: game, custom and replaced](custom-sounds.md).
+
 ```
 use science::sound;
 

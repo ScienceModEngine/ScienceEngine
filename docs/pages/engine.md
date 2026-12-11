@@ -6,6 +6,8 @@ The `science::engine` module gives mods direct access to the engine, without a S
 
 ## Objects
 
+Path forms (`/Game`, `_C`, `/Script`, `Default__`): [Finding game assets](game-paths.md).
+
 ```
 use science::engine::Object;
 

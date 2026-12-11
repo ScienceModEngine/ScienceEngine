@@ -21,6 +21,8 @@ Players and NPCs also have `addStatus`, `removeStatus` and `hasStatus`.
 
 ## New status effects
 
+A status's icon is the row's `Icon` field; see [Icons and images](icons.md) for setting it and for mod images.
+
 ```
 fn setup() {
     status::define("mymod_focus", "Buff_SteamPowered")

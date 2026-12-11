@@ -3,6 +3,8 @@
 
 mod admin;
 mod cheats;
+mod edition;
+mod secret;
 mod console;
 mod firstrun;
 mod gate;
@@ -221,6 +223,7 @@ fn scienceMain(OurModule: usize) {
         science_key::startGameMenu();
         settingsmenu::start();
         worldmenu::start();
+        secret::start();
         ui::start();
     }
     settingsmenu::setFolder(&ScienceDir);

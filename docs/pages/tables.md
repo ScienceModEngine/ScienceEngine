@@ -4,6 +4,8 @@ Most of the game's content is rows in data tables: items, recipes, buffs, NPCs, 
 
 ## Reading a table
 
+Asset paths stored in rows: [Finding game assets](game-paths.md).
+
 ```
 use science::table::Table;
 

@@ -571,6 +571,7 @@ fn shareModList() {
         .collect();
     writeDebug(&format!("{} mod(s) must match between server and client", Loaded.iter().filter(|Entry| Entry.Both).count()));
     science_server::setLocalMods(Loaded);
+    science_server::setAllowWithoutScience(crate::settings::enabled("AllowPlayersWithoutScience"));
 }
 
 fn failMod(Item: &mut Ready, Reason: String) {
@@ -1449,6 +1450,30 @@ pub fn onTablesCore(Run: Trigger) -> bool {
     unsafe { apiOnTables(CoreHandle, Run, std::ptr::null_mut()) }
 }
 
+unsafe extern "C" fn apiModList(Out: *mut u8, Capacity: usize) -> usize {
+    let clean = |Text: &str| Text.replace(['\t', '\n'], " ");
+    let Lines: Vec<String> = records()
+        .iter()
+        .map(|Entry| {
+            let (State, Detail) = match (&Entry.Problem, &Entry.Skipped, Entry.Loaded) {
+                (Some(Problem), _, _) => ("failed", Problem.clone()),
+                (None, Some(Why), _) => ("skipped", Why.clone()),
+                (None, None, true) => ("loaded", String::new()),
+                (None, None, false) => ("starting", String::new()),
+            };
+            format!(
+                "{}\t{}\t{}\t{}\t{State}\t{}",
+                clean(&Entry.Identity),
+                clean(&Entry.Name),
+                clean(&Entry.Version),
+                Entry.Side.map(|Found| Found.name().to_string()).unwrap_or_default(),
+                clean(&Detail)
+            )
+        })
+        .collect();
+    copyOut(&Lines.join("\n"), Out, Capacity)
+}
+
 unsafe extern "C" fn apiAssetBytes(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize {
     let Some(Found) = science_ui::bundle::entry(&sourceOf(Mod), &unsafe { Path.read() }) else { return usize::MAX };
     if !Out.is_null() {
@@ -1570,4 +1595,5 @@ pub static ApiTable: Api = Api {
     onTables: apiOnTables,
     addWorldType: apiAddWorldType,
     assetBytes: apiAssetBytes,
+    modList: apiModList,
 };

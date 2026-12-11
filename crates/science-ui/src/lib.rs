@@ -120,6 +120,10 @@ pub fn registerBundle(Owner: &str, File: &std::path::Path) -> Result<usize, Stri
     bundle::register(Owner, File)
 }
 
+pub fn registerImage(Owner: &str, Path: &str, Data: Vec<u8>) {
+    bundle::registerMemory(Owner, Path, Data);
+}
+
 pub fn textureObject(Owner: &str, Target: u64) -> usize {
     let Found = State.lock().ok().and_then(|Model| Model.Elements.iter().find(|Item| Item.Id == Target && Item.Owner == Owner && Item.Kind == Kind::Texture).cloned());
     let Some(Item) = Found else { return 0 };

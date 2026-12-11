@@ -184,6 +184,7 @@ ConsoleOnStart=true
 | `SkipIntro` | Skips the startup movies (engine and studio logos). For testing |
 | `ConsoleOnStart` | Opens the console as soon as the game starts |
 | `PreviewModsNotice` | Shows the "mods are disabled" note at start. For checking its layout |
+| `AllowPlayersWithoutScience` | Servers and hosted worlds: let players without SCIENCE! join. Off by default, so they are refused with a link to install it |
 
 ## Load order
 

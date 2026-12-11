@@ -7,7 +7,6 @@ use crate::loot::Drop as ItemDrop;
 use crate::npcs::{self, Faction, Npc, NpcDefinition};
 use crate::{Event, Mod, link, net};
 
-const PlayerClass: &str = "/Game/Blueprints/Characters/Player/Abiotic_PlayerCharacter.Abiotic_PlayerCharacter_C";
 const ThinkSeconds: f32 = 0.5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -42,7 +41,7 @@ pub trait Behaviour: Send + Sync {
 }
 
 pub fn isPlayer(Target: Object) -> bool {
-    Target.isAPath(PlayerClass)
+    Target.isAPath(crate::player::CharacterClass)
 }
 
 pub struct SetFaction(pub Faction);

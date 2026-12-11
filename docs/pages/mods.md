@@ -105,6 +105,28 @@ An installed mod is a folder in `SCIENCE/Mods`: `SCIENCE/Mods/my-mod/my-mod.dll`
 
 Inside the SCIENCE! source tree, the mods in `mods/` can also be built and installed with `cargo xtask mod my-mod` (`--server` for the server, `cargo xtask unmod my-mod` to remove).
 
+## Which mods are here
+
+`science::mods` lists mods, so a mod can change what it does when another mod is present:
+
+```
+use science::mods;
+
+if mods::isLoaded("someone.better-lights") {
+    science::info("leaving the lights to better-lights");
+}
+```
+
+| Call | Gives |
+| --- | --- |
+| `mods::installed()` | Every mod in this game or server, loaded or not: `ModEntry` with `Identity`, `Name`, `Version`, `Side` and `State` (`Loaded`, `Starting`, `Skipped(Why)`, `Failed(Why)`) |
+| `mods::loaded()` | Only the mods that loaded |
+| `mods::find(Identity)`, `mods::isLoaded(Identity)`, `mods::version(Identity)` | One mod |
+| `mods::onServer()`, `mods::serverHas(Identity)` | On a client: the `Both` mods of the server you joined |
+| `mods::ofPlayer(Client)`, `mods::playerHas(Client, Identity)` | On the server: the `Both` mods a player has |
+
+Mods start in load order. During your `start`, a mod that starts after yours shows as `Starting`; check again in `onMapLoad` or later, or list it in `Optional` so it starts before yours.
+
 ## Dependencies
 
 A mod can depend on other mods. List them by identity, with an optional version requirement:

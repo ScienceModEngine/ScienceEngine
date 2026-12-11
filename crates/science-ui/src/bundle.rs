@@ -51,6 +51,21 @@ pub fn register(Owner: &str, File: &Path) -> Result<usize, String> {
     Ok(Count)
 }
 
+pub fn registerMemory(Owner: &str, Path: &str, Data: Vec<u8>) {
+    let Key = Path.replace('\\', "/").trim_start_matches('/').to_ascii_lowercase();
+    let Ok(mut List) = Bundles.write() else { return };
+    let (mut Combined, mut Index) = match List.iter().position(|(Existing, _)| Existing == Owner) {
+        Some(At) => {
+            let (_, Old) = List.remove(At);
+            (Old.Data.clone(), Old.Index.clone())
+        }
+        None => (Vec::new(), HashMap::new()),
+    };
+    Index.insert(Key, (Combined.len(), Data.len()));
+    Combined.extend(Data);
+    List.push((Owner.to_string(), Arc::new(Bundle { Data: Combined, Index })));
+}
+
 pub fn entry(Owner: &str, Path: &str) -> Option<Vec<u8>> {
     let List = Bundles.read().ok()?;
     let (_, Found) = List.iter().find(|(Existing, _)| Existing == Owner)?;

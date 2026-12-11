@@ -15,7 +15,7 @@ use science_engine::{address, installDetour};
 use science_log::{debug as writeDebug, warn as writeWarn};
 
 pub use events::{Connected, Disconnected, MapLoaded, MapUnloaded, PlayerJoined, PlayerLeft, PlayerSaved, Watcher, WorldLoaded, WorldSaved, WorldUnloaded};
-pub use join::{LocalMod, RejectRow, Rejection, RowKind, setLocalMods, setRejectHandler};
+pub use join::{LocalMod, RejectRow, Rejection, RowKind, setAllowWithoutScience, setLocalMods, setRejectHandler};
 pub use wire::{MaxMessage, ModeClient, ModeDedicated, ModeListen, ModeStandalone, Receiver, SideClient, SideServer, ToEveryone, ToServer, netMode};
 
 static TickTrampoline: AtomicUsize = AtomicUsize::new(0);

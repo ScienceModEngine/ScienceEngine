@@ -1,5 +1,7 @@
 # World and actors
 
+To swap meshes and materials on the game's actors, see [Replacing game assets](replacing.md).
+
 `science::world` puts things into the world: actors of any class, meshes, lights, and damage.
 
 ```

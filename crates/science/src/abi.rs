@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-pub const AbiVersion: u32 = 12;
+pub const AbiVersion: u32 = 13;
 pub const MinimumAbi: u32 = 2;
 
 pub type ModHandle = usize;
@@ -325,4 +325,5 @@ pub struct Api {
     pub onTables: unsafe extern "C" fn(Mod: ModHandle, Run: Trigger, UserData: *mut c_void) -> bool,
     pub addWorldType: unsafe extern "C" fn(Mod: ModHandle, Spec: *const WorldTypeSpec, Build: Trigger, UserData: *mut c_void) -> bool,
     pub assetBytes: unsafe extern "C" fn(Mod: ModHandle, Path: Text, Out: *mut u8, Capacity: usize) -> usize,
+    pub modList: unsafe extern "C" fn(Out: *mut u8, Capacity: usize) -> usize,
 }

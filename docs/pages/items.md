@@ -4,6 +4,8 @@ Items and recipes are rows in the game's tables (see [data tables](tables.md)). 
 
 ## Items
 
+To replace the model or icon of one of the game's items, see [Replacing game assets](replacing.md); for icons in detail, [Icons and images](icons.md).
+
 An item is a row in the global item table, named like `scrap_metal` or `weapon_pipe`. `items::all()`, `items::exists`, `items::displayName`, `items::description` and `items::stackSize` read them.
 
 A new item copies an existing one and changes it. The copy keeps the original's model, icon and behaviour, so a new weapon can reuse a game weapon without any content pack:

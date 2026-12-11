@@ -97,4 +97,5 @@ pub fn start(Running: Side) {
         "W_MainMenu_Initial_C:Construct",
         PatchMode::Extend(Arc::new(|Call: &mut EventCall| markModsButton(Call.Object))),
     );
+    patchEvent(CoreSource, "W_MainMenu_Master_C:Construct", PatchMode::Extend(Arc::new(|Call: &mut EventCall| crate::edition::label(Call.Object))));
 }

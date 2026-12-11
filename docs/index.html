@@ -137,6 +137,7 @@ blockquote p { margin: 0; color: var(--text); }
 const Pages = [
   ["Start", [["index", "Overview"], ["install", "Install"], ["console", "In-game console"]]],
   ["Writing mods", [["mods", "Your first mod"], ["loading", "Loader phase"], ["events", "Events"], ["keys", "Keys and keybinds"], ["catalog", "Catalog"], ["settings", "Game settings"], ["ui", "UI-Manager"], ["shaders", "Shaders"], ["assets", "Asset overrides"], ["network", "Networking"], ["content", "Add, change, remove"], ["players", "Players"], ["items", "Items and recipes"], ["tables", "Data tables"], ["world", "World and actors"], ["camera", "Camera"], ["npcs", "NPCs and creatures"], ["guns", "Guns and projectiles"], ["status", "Status effects"], ["models", "Custom models"], ["effects", "Effects"], ["sound", "Sound"], ["sandbox", "Sandbox settings"], ["worlds", "World types"], ["engine", "Engine access"], ["logging", "Logging and errors"], ["sciencify", "Sciencify"]]],
+  ["Guides", [["mod-assets", "Files in your mod"], ["game-paths", "Finding game assets"], ["icons", "Icons and images"], ["custom-sounds", "Sounds"], ["replacing", "Replacing game assets"]]],
   ["Servers", [["server", "Dedicated server"]]],
   ["Internals", [["internals", "How it works"], ["changelog", "Changelog"]]],
 ];
@@ -204,7 +205,7 @@ function render(Source) {
       flushParagraph(Paragraph); Paragraph = [];
       const Rows = [];
       while (Index < Lines.length && Lines[Index].startsWith("|")) Rows.push(Lines[Index++]);
-      const cells = (Row) => Row.replace(/^\||\|$/g, "").split("|").map((Cell) => Cell.trim());
+      const cells = (Row) => Row.replace(/^\||\|$/g, "").replace(/\\\|/g, "\u0001").split("|").map((Cell) => Cell.replace(/\u0001/g, "|").trim());
       const Head = cells(Rows[0]);
       const Body = Rows.slice(2).map(cells);
       Html.push('<div class="table"><table><thead><tr>' + Head.map((Cell) => "<th>" + inline(Cell) + "</th>").join("") + "</tr></thead><tbody>" +

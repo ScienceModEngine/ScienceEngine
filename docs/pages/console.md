@@ -34,8 +34,8 @@ While the console is open it takes the keyboard. The game does not receive keys 
 | `keybinds` | Lists keybinds |
 | `verbose on` | Shows detailed start-up lines in the console. They are always in `SCIENCE.log`. `verbose off` hides them |
 | `bind <name> <chord>` | Rebinds, for example `bind OpenConsole F1` |
-| `fly` | Fly around: Space goes up, Ctrl goes down, looking up or down while moving climbs or dives. Run it again to stop |
-| `noclip` | The same, through walls. Run it again to stop |
+| `fly` | Fly around: Space goes up, Ctrl goes down, looking up or down while moving climbs or dives. Run it again to land and walk |
+| `noclip` | Fly through walls. The world stays loaded around you: only blocking is turned off, so the game still knows where you are. Run it again to go back to what you were doing before (flying or walking) |
 | `players` | Players on the server, with their Steam ID and whether they are the host or an operator |
 | `kick <name> [reason]` | Removes a player (operators) |
 | `ban <name> [reason]` | Removes a player and keeps them out (operators). `unban <name or Steam ID>` lifts it, `bans` lists them |

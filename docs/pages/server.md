@@ -4,6 +4,8 @@ The same DLL runs on the Abiotic Factor dedicated server, installed as `dsound.d
 
 On Linux the server runs through Wine or Proton and needs `WINEDLLOVERRIDES="dsound=n,b"` in its launch options or environment. Mods go into `SCIENCE/Mods` next to the server executable (`science-installer add-mod <file> --server`).
 
+Players need SCIENCE! too: a server running SCIENCE! refuses players without it and tells them where to get it, unless `AllowPlayersWithoutScience=true` is set in the server's `SCIENCE/Settings.ini`.
+
 ## Differences from the client
 
 - There is no overlay, console or key input. Read `SCIENCE/SCIENCE.log` in the server folder.

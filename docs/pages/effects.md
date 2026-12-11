@@ -5,7 +5,7 @@
 ```
 use science::effects;
 
-effects::spawn("/Game/Particles/Niagara_Portal_BurstOnce.Niagara_Portal_BurstOnce", [0.0, 0.0, 200.0]);
+effects::spawn("/Game/Particles/Trailer/Niagara_Portal_BurstOnce.Niagara_Portal_BurstOnce", [0.0, 0.0, 200.0]);
 effects::breakEffect(Cube.object());
 ```
 

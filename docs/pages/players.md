@@ -90,3 +90,6 @@ fn setup() {
 ```
 
 `character::defineTrait(Name, From)` and `definePhd(Name, From)` copy a row; `editTrait(Row)` and `editPhd(Row)` change one of the game's. Each gives a `TraitDefinition` with `name`, `description`, `cost(Points)`, `effect(StatusRow)`, `available(OnStart)`, `excludes(Rows)` (traits it cannot be taken with), `forces(Rows)` (traits it brings along), `icon(Path)`, `edit(|Row| ...)` and `register()`. Call them in an `onTables` setup in a `Both` mod; new rows appear in the trait screen and can be given with `startAs`.
+
+
+Trait and PhD icons are covered in [Icons and images](icons.md).

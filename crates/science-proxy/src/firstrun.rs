@@ -13,6 +13,8 @@ SkipIntro=false
 ConsoleOnStart=false
 ; Show the \"mods are disabled\" note at start, to check its layout.
 PreviewModsNotice=false
+; Servers and hosted worlds: let players without SCIENCE! join (they are refused by default).
+AllowPlayersWithoutScience=false
 ";
 
 pub const LoadOrderHeader: &str = "; SCIENCE! mod load order.

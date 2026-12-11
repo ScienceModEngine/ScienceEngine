@@ -1,5 +1,7 @@
 # Networking
 
+Playing sounds for every player: [Sounds: game, custom and replaced](custom-sounds.md).
+
 `science::net` connects the server and its players: it checks mods when a player joins, carries mod messages both ways, gives the server an object per player, stores mod data with the world save, and reports game events.
 
 The same code works everywhere. On a dedicated server and on a host, messages travel over the network. In singleplayer, or for the host's own player, they are delivered locally, so a mod written for multiplayer also works offline.
@@ -16,7 +18,9 @@ When a player joins, their client sends its SCIENCE! version and its list of `Bo
 - the same mod in another version,
 - a mod the player has and the server does not (extra).
 
-The player sees a SCIENCE! card listing each difference. `Client` and `Server` mods are not compared. A player without SCIENCE! can join a server that has no `Both` mods; otherwise the game's own error shows which mods to install.
+The player sees a SCIENCE! card listing each difference. `Client` and `Server` mods are not compared.
+
+A player without SCIENCE! is refused by a server or hosted world that runs SCIENCE!: the game's own error shows the SCIENCE! version to install, where to download it, and the server's `Both` mods. To let such players in anyway (they join without any SCIENCE! features), set `AllowPlayersWithoutScience=true` in the server's (or host's) `SCIENCE/Settings.ini`; a server with `Both` mods still refuses them, because they could not play without those mods.
 
 A client with `Both` mods that joins a server without SCIENCE! leaves after a few seconds and shows the mods that need the server. Turn them off in `LoadOrder.ini` to play there.
 

@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use science::engine::Object;
@@ -20,7 +20,13 @@ const KeyForward: i32 = 0x57;
 const KeyBack: i32 = 0x53;
 const Frame: Duration = Duration::from_millis(16);
 
+const Channels: u8 = 32;
+const Overlap: u8 = 1;
+const Block: u8 = 2;
+
 static Mode: AtomicU8 = AtomicU8::new(Walking);
+static Before: AtomicU8 = AtomicU8::new(Walking);
+static Saved: Mutex<Vec<(usize, Vec<u8>)>> = Mutex::new(Vec::new());
 static Ticking: AtomicBool = AtomicBool::new(false);
 
 #[link(name = "user32")]
@@ -53,9 +59,42 @@ fn apply(Character: Object, Value: u8) -> bool {
         Arguments.set::<u8>("NewCustomMode", 0);
     });
     Character.call("SetActorEnableCollision", |Arguments| {
-        Arguments.setBool("bNewActorEnableCollision", Value != Ghost);
+        Arguments.setBool("bNewActorEnableCollision", true);
     });
+    passThrough(Character, Value == Ghost);
     true
+}
+
+fn passThrough(Character: Object, On: bool) {
+    let Some(Capsule) = Character.getObject("CapsuleComponent") else { return };
+    let Ok(mut List) = Saved.lock() else { return };
+    let Known = List.iter().position(|(Address, _)| *Address == Capsule.0);
+    if On {
+        if Known.is_none() {
+            let Responses: Vec<u8> = (0..Channels)
+                .map(|Lane| {
+                    Capsule
+                        .call("GetCollisionResponseToChannel", |Arguments| {
+                            Arguments.set::<u8>("Channel", Lane);
+                        })
+                        .and_then(|mut Result| Result.get::<u8>("ReturnValue"))
+                        .unwrap_or(Block)
+                })
+                .collect();
+            List.push((Capsule.0, Responses));
+        }
+        Capsule.call("SetCollisionResponseToAllChannels", |Arguments| {
+            Arguments.set::<u8>("NewResponse", Overlap);
+        });
+    } else if let Some(Index) = Known {
+        let (_, Responses) = List.remove(Index);
+        for (Lane, Response) in Responses.into_iter().enumerate() {
+            Capsule.call("SetCollisionResponseToChannel", |Arguments| {
+                Arguments.set::<u8>("Channel", Lane as u8);
+                Arguments.set::<u8>("NewResponse", Response);
+            });
+        }
+    }
 }
 
 fn held(Key: i32) -> bool {
@@ -113,17 +152,33 @@ fn setLocal(Value: u8) -> bool {
     if !apply(Me.object(), Value) {
         return false;
     }
-    Mode.store(Value, Ordering::Release);
+    let Previous = Mode.swap(Value, Ordering::AcqRel);
     if Value != Walking {
         startSteering();
     }
-    say(&format!("{} on{}", modeName(Value), if Value == Walking { "" } else { " (Space up, Ctrl down; run it again to stop)" }).replace("walk on", "back to walking"));
+    let Line = match (Previous, Value) {
+        (_, Walking) => "back to walking".to_string(),
+        (Ghost, Flying) => "noclip off, still flying (fly to land)".to_string(),
+        _ => format!("{} on (Space up, Ctrl down; run it again to stop)", modeName(Value)),
+    };
+    say(&Line);
     true
 }
 
 pub fn command(Wanted: &str) {
-    let Requested = if Wanted == "noclip" { Ghost } else { Flying };
-    let Next = if Mode.load(Ordering::Acquire) == Requested { Walking } else { Requested };
+    let Current = Mode.load(Ordering::Acquire);
+    let Next = if Wanted == "noclip" {
+        if Current == Ghost {
+            Before.load(Ordering::Acquire)
+        } else {
+            Before.store(Current, Ordering::Release);
+            Ghost
+        }
+    } else if Current == Walking {
+        Flying
+    } else {
+        Walking
+    };
     if net::mode() == NetMode::Client {
         science_server::send(CoreSource, Channel, science_server::ToServer, &[Next]);
     }

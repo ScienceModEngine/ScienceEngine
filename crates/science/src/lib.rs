@@ -19,6 +19,7 @@ pub mod projectiles;
 pub mod items;
 pub mod loot;
 pub mod models;
+pub mod mods;
 pub mod recipes;
 pub mod benches;
 pub mod character;

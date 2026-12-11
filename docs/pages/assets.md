@@ -1,8 +1,12 @@
 # Asset overrides
 
+For every way to replace a game asset (textures, models, materials, sounds, data), see [Replacing game assets](replacing.md).
+
 Mods can change the game's own assets: textures, models, animations, materials, sounds and blueprints. There are three ways, from simplest to most complete.
 
 ## Replacing a texture
+
+To find a texture's path, see [Finding game assets](game-paths.md); for item, status and trait icons, see [Icons and images](icons.md).
 
 A mod image can replace any game texture. Every material and widget that uses the texture then shows the mod's image instead:
 
